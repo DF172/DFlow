@@ -507,6 +507,13 @@ thread_local! {
 /// it. Called before the splash is built so the plate and the chrome behind
 /// it agree on the first frame.
 pub fn init_from_system() {
+    // An explicit override wins over the platform preference. `new_for_test`
+    // re-runs this while building the splash, and the GitHub Windows runner
+    // has animations off, which used to clobber a test's `set_enabled(true)`
+    // and silently collapse every duration to zero.
+    if ENABLED.with(Cell::get).is_some() {
+        return;
+    }
     let on = match std::env::var("DRAFTFLOW_MOTION")
         .ok()
         .as_deref()
