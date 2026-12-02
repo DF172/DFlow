@@ -40,10 +40,14 @@ jobs:
 
       # LC_ALL=C: a few tests compare English message text. The GPU-backed
       # tests are #[ignore]d and need an adapter, so they do not run here.
+      # printer_properties_tests 依赖桌面会话与 "Microsoft Print to PDF" 驱动；
+      # GitHub 的 windows-latest runner 无此能力（GDI 作业产出空 PDF），故 CI
+      # 显式排除该模块，本地 `just test` 仍会完整执行这些断言。
+      # --no-fail-fast: 一次列出全部失败，避免每轮只暴露一个用例。
       - name: cargo nextest
         env:
           LC_ALL: C
-        run: cargo nextest run --workspace --locked
+        run: cargo nextest run --workspace --locked --no-fail-fast -E 'not test(printer_properties_tests)'
 
       # nextest does not run doctests; keep them covered.
       - name: cargo test --doc
