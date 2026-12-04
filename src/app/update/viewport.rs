@@ -1364,7 +1364,30 @@ impl DraftFlowCAD {
         let mut sel = self.tabs[i].scene.selection.borrow_mut();
         sel.input.last_move_pos = Some(p);
 
-        if sel.input.left_down {
+        // Right-button drag = box selection. The press is recorded in
+        // ViewportRightPress; the marquee arms only after the pointer travels
+        // past the drag threshold, so a plain right-click still opens the
+        // shortcut menu (or acts as Enter) when released.
+        if sel.input.right_down {
+            let press = sel.input.right_press_pos.unwrap_or(p);
+            let dx = p.x - press.x;
+            let dy = p.y - press.y;
+            if !sel.input.right_dragging && dx * dx + dy * dy > 9.0 {
+                sel.input.right_dragging = true;
+                sel.gesture.box_anchor = Some(press);
+                sel.gesture.box_current = Some(p);
+                if !sel.gesture.box_crossing_locked {
+                    sel.gesture.box_crossing = p.x < press.x;
+                }
+            } else if sel.input.right_dragging {
+                sel.gesture.box_current = Some(p);
+                if let Some(a) = sel.gesture.box_anchor {
+                    if !sel.gesture.box_crossing_locked {
+                        sel.gesture.box_crossing = p.x < a.x;
+                    }
+                }
+            }
+        } else if sel.input.left_down {
             let press = sel.input.left_press_pos.unwrap_or(p);
             let dx = p.x - press.x;
             let dy = p.y - press.y;
@@ -4167,6 +4190,131 @@ impl DraftFlowCAD {
             // The command path clears `left_down`, so the real release
             // that follows finds nothing pressed and does nothing.
             return self.on_viewport_left_release();
+        }
+        Task::none()
+    }
+
+    /// Completes a right-button drag marquee: a window selection when the
+    /// box was dragged left→right, crossing when dragged right→left. Mirrors
+    /// the left-button box release — an active command consumes the fence
+    /// first, otherwise the box is applied to the selection.
+    pub(super) fn finish_right_drag_selection(&mut self) -> Task<Message> {
+        let i = self.active_tab;
+        let (anchor_full, release_full, crossing) = {
+            let sel = self.tabs[i].scene.selection.borrow();
+            let Some(anchor) = sel.gesture.box_anchor else {
+                return Task::none();
+            };
+            let release = sel
+                .gesture
+                .box_current
+                .or(sel.input.last_move_pos)
+                .unwrap_or(anchor);
+            (anchor, release, sel.gesture.box_crossing)
+        };
+
+        // Map the canvas marquee into the active tile exactly as the
+        // left-button release does, so the pick uses the pane's camera.
+        let canvas_sz = self.tabs[i].scene.selection.borrow().view.vp_size;
+        let edit_frame = self.tabs[i].scene.viewport_edit_frame(canvas_sz);
+        let (tile_vw, tile_vh, tile_off) = match &edit_frame {
+            Some((_, full)) => (full.width, full.height, iced::Point::new(full.x, full.y)),
+            None => {
+                let tb = self.tabs[i]
+                    .scene
+                    .active_model_tile_bounds(canvas_sz.0, canvas_sz.1);
+                (tb.width, tb.height, iced::Point::new(tb.x, tb.y))
+            }
+        };
+        let edit_cam = edit_frame.map(|(cam, _)| cam);
+        let bounds = iced::Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: tile_vw,
+            height: tile_vh,
+        };
+        let anchor = iced::Point::new(anchor_full.x - tile_off.x, anchor_full.y - tile_off.y);
+        let release = iced::Point::new(release_full.x - tile_off.x, release_full.y - tile_off.y);
+
+        let fence: Vec<[f64; 2]> = [
+            anchor,
+            iced::Point::new(anchor.x, release.y),
+            release,
+            iced::Point::new(release.x, anchor.y),
+            anchor,
+        ]
+        .into_iter()
+        .map(|point| {
+            let world = self.cursor_model_point(i, &edit_cam, point, bounds);
+            [world.x, world.y]
+        })
+        .collect();
+        let (min, max) = fence.iter().fold(
+            (
+                [f64::INFINITY, f64::INFINITY],
+                [f64::NEG_INFINITY, f64::NEG_INFINITY],
+            ),
+            |(mut min, mut max), point| {
+                min[0] = min[0].min(point[0]);
+                min[1] = min[1].min(point[1]);
+                max[0] = max[0].max(point[0]);
+                max[1] = max[1].max(point[1]);
+                (min, max)
+            },
+        );
+        let window = Some((min, max));
+        if self.tabs[i].active_cmd.is_none() {
+            self.tabs[i].last_crossing_window = window.filter(|_| crossing);
+        }
+        let result = self.tabs[i].active_cmd.as_mut().and_then(|command| {
+            command.set_shift(self.shift_down);
+            command.on_drag_selection(&fence, window)
+        });
+
+        // The gesture is over either way; clear it before any early return.
+        {
+            let mut sel = self.tabs[i].scene.selection.borrow_mut();
+            sel.gesture.box_anchor = None;
+            sel.gesture.box_anchor_world = None;
+            sel.gesture.box_current = None;
+            sel.gesture.box_crossing = false;
+            sel.gesture.box_crossing_locked = false;
+        }
+        if let Some(result) = result {
+            return self.apply_cmd_result(result);
+        }
+
+        let selection_pick_add = self.pick_add
+            || self.tabs[i]
+                .active_cmd
+                .as_ref()
+                .is_some_and(|command| command.selection_forces_add());
+        let (mut handles, timing) =
+            self.box_selection_handles(i, &edit_cam, bounds, anchor, release, crossing);
+        handles.retain(|&h| self.tabs[i].scene.passes_selection_filter(h));
+        let cand_ms = timing.candidates;
+        let hit_ms = timing.hit;
+        let t_apply = crate::perf::enabled().then(Instant::now);
+        if self.shift_down || self.select_remove_mode {
+            self.tabs[i].scene.deselect_entities(&handles);
+        } else {
+            if !selection_pick_add && !handles.is_empty() {
+                self.tabs[i].scene.deselect_all();
+            }
+            self.tabs[i].scene.select_entities(&handles);
+            self.tabs[i].scene.expand_selection_for_groups(&handles);
+        }
+        let apply_ms = t_apply.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0);
+        let t_props = crate::perf::enabled().then(Instant::now);
+        self.refresh_properties();
+        if crate::perf::enabled() {
+            crate::perf_record!(
+                "[perf] select-commit kind=drag-right-box crossing={crossing} \
+candidates={cand_ms:.1}ms hit={hit_ms:.1}ms apply={apply_ms:.1}ms \
+properties={:.1}ms picked={}",
+                t_props.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0),
+                handles.len(),
+            );
         }
         Task::none()
     }

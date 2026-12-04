@@ -448,7 +448,6 @@ impl DraftFlowCAD {
             }
             "POINTCLOUDMANAGERCLOSE" => {
                 self.pc_manager.show = false;
-                self.dock_unpeek(crate::ui::dock::PanelId::PointCloudManager);
             }
             "_PCUNCROP" => self
                 .edit_selected_point_clouds(i, "POINTCLOUDUNCROP", |data| data.croppings.clear()),

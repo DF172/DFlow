@@ -2436,7 +2436,7 @@ impl CmdOption {
 /// parser compares the typed text against the English word (`match_cmd_option`, `view_cmd::keyword`).
 /// Clicking was never broken because the click feeds `keyword`; typing what you saw always was, and the
 /// fix belongs here rather than in the roughly dozen per-command parsers, because this list is the same
-/// one the chips were drawn from. Exact label match only: the AutoCAD-style prefix rules stay on the
+/// one the chips were drawn from. Exact label match only: the classic prefix rules stay on the
 /// English side, and an ambiguous token returns None instead of guessing.
 pub fn localized_keyword(options: &[CmdOption], typed: &str) -> Option<String> {
     let token = typed.trim().trim_start_matches('_');

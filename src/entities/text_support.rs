@@ -2836,14 +2836,14 @@ pub fn layout_mtext(opts: &MTextRenderOpts) -> MTextLayout {
                             let offset = match stop.unwrap().kind {
                                 TabKind::Right => field_w,
                                 TabKind::Center => field_w * 0.5,
-                                // No dot in the field → align its end, as AutoCAD
-                                // does for a decimal tab with no decimal point.
+                                // No dot in the field → align its end, as the
+                                // reference does for a decimal tab with no decimal point.
                                 TabKind::Decimal => before_dot.unwrap_or(field_w),
                                 TabKind::Left => 0.0,
                             };
                             // The stop wins even when the field is wider than the
                             // room before it — the dot/edge lands on the stop and
-                            // the field overruns to the left, matching AutoCAD.
+                            // the field overruns to the left, matching the reference.
                             cursor_x = sx - offset;
                         }
                         _ => {

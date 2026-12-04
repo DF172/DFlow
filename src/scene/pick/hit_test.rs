@@ -2304,7 +2304,7 @@ pub fn click_hit_hatch(
 /// Same as `click_hit_hatch` but tests block-internal hatches grouped by
 /// their parent Insert handle. The first matching model returns its Insert so
 /// clicking a sub-hatch of a block selects the Insert, matching
-/// AutoCAD's behaviour for block sub-entities.
+/// the reference behaviour for block sub-entities.
 pub fn click_hit_insert_hatch(
     cursor: Point,
     insert_hatches: &HashMap<Handle, Vec<HatchModel>>,

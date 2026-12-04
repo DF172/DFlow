@@ -61,7 +61,6 @@ pub use control::{
     tool_plate_style, Join, Press, Role, Size,
 };
 pub use glass::glass_pane;
-pub use glass::scrim_pane;
 pub use label::{
     accent_style, body, caption, chord_ink_style, color_style, display, faint, faint_style,
     grounds, group, heading, key, kit_planes, muted, muted_style, resolve_on, section_label,

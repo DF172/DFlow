@@ -59,7 +59,7 @@ are published on the [Releases](https://github.com/DF172/DFlow/releases) page.
 
 ### Windows
 
-- `DraftFlowCAD-1.0.1-x64-setup.exe` — Inno Setup installer (x64). The wizard
+- `DraftFlowCAD-1.0.2-x64-setup.exe` — Inno Setup installer (x64). The wizard
   lets you pick the install folder (for example `D:\app\DraftFlowCAD`) and
   installs per user, so no administrator rights are needed. Registers the
   Start-menu and desktop shortcuts, optional `.dwg` / `.dxf` file associations,

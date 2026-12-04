@@ -293,7 +293,7 @@ fn build_attr_layout(
         .split('\n')
         .map(|l| l.to_string())
         .collect();
-    // An empty attribute value renders nothing — matching AutoCAD, where a
+    // An empty attribute value renders nothing — matching the reference behavior, where a
     // filled-in INSERT attribute left blank shows no text. The old `[value]`
     // fallback only ever fired when the value was already empty (and never
     // carried the tag), so it drew stray "[]" brackets for every blank

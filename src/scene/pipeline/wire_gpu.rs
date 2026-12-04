@@ -546,7 +546,7 @@ fn pack_color(color: [f32; 4]) -> [u8; 4] {
 /// Cumulative arc-length per point (NaN-break aware) plus the `"A"`-type
 /// alignment pair `(align_end, align_total)`.
 ///
-/// AutoCAD-style linetypes are implicitly `A` (aligned): a dashed line must
+/// Classic linetypes are implicitly `A` (aligned): a dashed line must
 /// begin AND end on a solid dash, keeping the interior dashes at their nominal
 /// length and stretching/shrinking only the two end dashes symmetrically to
 /// absorb the leftover (so parallel lines share an identical interior). We

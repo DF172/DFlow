@@ -726,8 +726,6 @@ impl DraftFlowCAD {
         self.ribbon.set_sheet_set(on);
         if on {
             self.dock_open_at_default(id);
-        } else {
-            self.dock_unpeek(id);
         }
     }
 

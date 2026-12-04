@@ -6768,7 +6768,7 @@ fn no_surface_outside_the_kit_calls_the_opaque_floating_plate() {
     );
 }
 
-/// (3) The glass census: 44 pane sites across 20 files, and the per-family floors
+/// (3) The glass census: 43 pane sites across 19 files, and the per-family floors
 /// that let a reader see *which* surfaces the ruling reaches.
 ///
 /// A floor, because the rollout only ever moves a surface from plate to pane — with
@@ -6796,6 +6796,11 @@ fn no_surface_outside_the_kit_calls_the_opaque_floating_plate() {
 /// *added* anywhere but none of the existing families can be thinned out without
 /// failing the guard that owns it.
 ///
+/// 2026-12-03: the properties colour dropdown moved from glass to an opaque
+/// `Tier::Card` plate (one site, one file). Its swatch grid read as transparent
+/// over the drawing, the same rejection that retired the 2026-11-02 popups; the
+/// total is now 43 sites across 19 files, re-frozen deliberately.
+///
 /// A glass menu needs no backdrop override. `iced_aw`'s `context_menu::primary` —
 /// the class the theme resolves when a site names no style — fills its own quad with
 /// `a: 0f32`, which is the f32 literal zero rather than the hex-looking `0.32`, and
@@ -6803,8 +6808,8 @@ fn no_surface_outside_the_kit_calls_the_opaque_floating_plate() {
 /// The `Style::default()` of `[0.87, 0.87, 0.87, 0.30]` is never consulted, because
 /// `Catalog::default()` hands out `primary`. So nothing square sits under a pane, and
 /// pinning a pairing for it would be a floor over a layer that does not exist.
-const GLASS_SITE_FLOOR: usize = 44;
-const GLASS_FILE_FLOOR: usize = 20;
+const GLASS_SITE_FLOOR: usize = 43;
+const GLASS_FILE_FLOOR: usize = 19;
 const GLASS_FAMILY_FLOORS: [(&str, usize); 9] = [
     ("ui/ribbon/mod.rs", 0),
     ("ui/window/layers.rs", 0),

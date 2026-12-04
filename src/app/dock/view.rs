@@ -114,19 +114,21 @@ impl DraftFlowCAD {
     /// Build one edge: the vertical icon strip at the very edge plus the
     /// edge's shown group beside it. The strip lists every group as a grip
     /// bar over its pallets' icons, with a + button below; clicking an icon
-    /// shows its group. The shown group's pallets stack top to bottom, each
-    /// at its weighted share of the height, with a draggable splitter between
-    /// neighbours. A group whose pallets all auto-hide shows only while one
-    /// of its icons (or the group itself) is hovered; leaving the edge hides
-    /// it again. `None` when nothing on the edge is open.
+    /// shows its group, clicking it again puts the group away. The shown
+    /// group's pallets stack top to bottom, each at its weighted share of the
+    /// height, with a draggable splitter between neighbours. `None` when
+    /// nothing on the edge is open.
     pub(in crate::app) fn build_edge_stack<'a>(
         &'a self,
         side: crate::app::config::DockSide,
         tab: &'a DocumentTab,
     ) -> Option<Element<'a, Message>> {
         // The start page and clean-screen mode keep the drawing bare: no rail
-        // there, the same as when every pallet was closed.
-        if tab.is_start || self.clean_screen {
+        // there, the same as when every pallet was closed. An edge with no
+        // palettes placed on it has no launcher either — the boot layout keeps
+        // them all on one side, and a palette dragged to this edge brings the
+        // rail back.
+        if tab.is_start || self.clean_screen || self.dock.groups(side).is_empty() {
             return None;
         }
         let strip = self.dock_icon_strip(side);
@@ -180,12 +182,7 @@ impl DraftFlowCAD {
                 children.push(strip);
             }
         }
-        Some(
-            mouse_area(row(children).height(Fill))
-                .on_enter(Message::Dock(crate::ui::dock::DockMsg::HoverStay))
-                .on_exit(Message::Dock(crate::ui::dock::DockMsg::HoverExit))
-                .into(),
-        )
+        Some(row(children).height(Fill).into())
     }
 
     /// An edge's vertical icon strip: per group its open pallets' icons in a
@@ -371,7 +368,6 @@ impl DraftFlowCAD {
         tab: &'a DocumentTab,
     ) -> Element<'a, Message> {
         let chrome = crate::ui::dock::Chrome {
-            auto_collapse: self.dock.auto_hides(id),
             floating,
             title_hovered: self.dock_title_hover == Some(id),
         };
@@ -510,64 +506,57 @@ impl DraftFlowCAD {
     /// A floating panel at its saved place: a vertical title bar on the side
     /// facing the nearer workspace edge, the panel beside it, and a corner
     /// grip to resize it. With its pin on, the panel hides down to the title
-    /// bar until hovered.
+    /// A floating panel at its saved place: a vertical title bar on the side
+    /// facing the nearer workspace edge, the panel beside it, and a corner
+    /// grip to resize it.
     fn floating_panel<'a>(
         &'a self,
         f: crate::ui::dock::FloatPanel,
         tab: &'a DocumentTab,
     ) -> Element<'a, Message> {
         use crate::ui::dock::DockMsg;
-        let FloatFrame {
-            x,
-            y,
-            bar_left,
-            hidden,
-        } = self.dock_float_frame(f);
+        let FloatFrame { x, y, bar_left } = self.dock_float_frame(f);
         let hovered = self.dock_title_hover == Some(f.id);
-        let bar = floating_title_bar(f.id, self.dock.auto_collapse(f.id), bar_left, hovered);
-        let content: Element<'_, Message> = if hidden {
-            bar
+        let bar = floating_title_bar(f.id, bar_left, hovered);
+        // The resize grip sits in the bottom corner away from the bar.
+        let grip_left = !bar_left;
+        let grip_icon = crate::ui::icons::themed_secondary(
+            if grip_left {
+                crate::ui::icons::RESIZE_LEFT
+            } else {
+                crate::ui::icons::RESIZE
+            },
+            12.0,
+        );
+        let grip = mouse_area(
+            container(grip_icon)
+                .center_x(Length::Fixed(14.0))
+                .center_y(Length::Fixed(14.0)),
+        )
+        .on_press(Message::Dock(DockMsg::FloatResizeGrab(f.id, grip_left)))
+        .interaction(if grip_left {
+            iced::mouse::Interaction::ResizingDiagonallyUp
         } else {
-            // The resize grip sits in the bottom corner away from the bar.
-            let grip_left = !bar_left;
-            let grip_icon = crate::ui::icons::themed_secondary(
-                if grip_left {
-                    crate::ui::icons::RESIZE_LEFT
+            iced::mouse::Interaction::ResizingDiagonallyDown
+        });
+        let body = stack![
+            self.panel_body(f.id, f.w, true, tab),
+            container(grip)
+                .width(Fill)
+                .height(Fill)
+                .align_x(if grip_left {
+                    iced::alignment::Horizontal::Left
                 } else {
-                    crate::ui::icons::RESIZE
-                },
-                12.0,
-            );
-            let grip = mouse_area(
-                container(grip_icon)
-                    .center_x(Length::Fixed(14.0))
-                    .center_y(Length::Fixed(14.0)),
-            )
-            .on_press(Message::Dock(DockMsg::FloatResizeGrab(f.id, grip_left)))
-            .interaction(if grip_left {
-                iced::mouse::Interaction::ResizingDiagonallyUp
-            } else {
-                iced::mouse::Interaction::ResizingDiagonallyDown
-            });
-            let body = stack![
-                self.panel_body(f.id, f.w, true, tab),
-                container(grip)
-                    .width(Fill)
-                    .height(Fill)
-                    .align_x(if grip_left {
-                        iced::alignment::Horizontal::Left
-                    } else {
-                        iced::alignment::Horizontal::Right
-                    })
-                    .align_y(iced::alignment::Vertical::Bottom),
-            ]
-            .width(Length::Fixed(f.w))
-            .height(Fill);
-            if bar_left {
-                row![bar, body].into()
-            } else {
-                row![body, bar].into()
-            }
+                    iced::alignment::Horizontal::Right
+                })
+                .align_y(iced::alignment::Vertical::Bottom),
+        ]
+        .width(Length::Fixed(f.w))
+        .height(Fill);
+        let content: Element<'_, Message> = if bar_left {
+            row![bar, body].into()
+        } else {
+            row![body, bar].into()
         };
         // Clipped, so a panel squeezed below its content's height never
         // draws outside its frame. The panel floats over the drawing, so the
@@ -588,7 +577,6 @@ impl DraftFlowCAD {
         let panel = mouse_area(framed)
             .on_press(Message::Dock(DockMsg::FloatRaise(f.id)))
             .on_enter(Message::Dock(DockMsg::Hover(f.id)))
-            .on_exit(Message::Dock(DockMsg::HoverExit))
             .interaction(iced::mouse::Interaction::Idle);
         place_at(self.landed(f.id, panel.into()), x, y)
     }
@@ -604,19 +592,15 @@ impl DraftFlowCAD {
             }
             _ => f.x + (f.w + DOCK_FLOAT_BAR_W) * 0.5 < ww * 0.5,
         };
-        let hidden = self.dock.auto_collapse(f.id) && self.dock_peek != Some(f.id);
-        // A hidden panel keeps its title bar where it sits when shown.
-        let x = if hidden && !bar_left { f.x + f.w } else { f.x };
         let frame = FloatFrame {
-            x,
+            x: f.x,
             y: f.y,
             bar_left,
-            hidden,
         };
         // Keep the panel on screen when the window shrank since it was placed.
         FloatFrame {
-            x: x.min(ww - frame.width(f)).max(0.0),
-            y: f.y.min(wh - f.h).max(0.0),
+            x: f.x.min((ww - frame.width(f)).max(0.0)),
+            y: f.y.min((wh - f.h).max(0.0)),
             ..frame
         }
     }
@@ -952,26 +936,19 @@ impl canvas::Program<Message> for VBarLabel {
 /// Width of a floating panel's vertical title bar.
 const DOCK_FLOAT_BAR_W: f32 = 28.0;
 
-/// Where a floating panel draws: its top-left corner, whether its title bar
-/// is on the left, and whether it is hidden down to that bar (auto-hide, not
-/// hovered).
+/// Where a floating panel draws: its top-left corner and whether its title
+/// bar is on the left.
 #[derive(Debug, Clone, Copy)]
 struct FloatFrame {
     x: f32,
     y: f32,
     bar_left: bool,
-    hidden: bool,
 }
 
 impl FloatFrame {
-    /// On-screen width of panel `f` in this frame: the bar, plus the panel
-    /// unless hidden.
+    /// On-screen width of panel `f` in this frame: the bar plus the panel.
     fn width(&self, f: crate::ui::dock::FloatPanel) -> f32 {
-        if self.hidden {
-            DOCK_FLOAT_BAR_W
-        } else {
-            f.w + DOCK_FLOAT_BAR_W
-        }
+        f.w + DOCK_FLOAT_BAR_W
     }
 
     /// Left edge of the title bar.
@@ -984,12 +961,11 @@ impl FloatFrame {
     }
 }
 
-/// A floating panel's vertical title bar: close then the hide (auto-collapse)
-/// pin at the top, the panel's icon at the bottom with its title reading
-/// upward above it. Pressing the bar's free area drags the panel.
+/// A floating panel's vertical title bar: close at the top, the panel's icon
+/// at the bottom with its title reading upward above it. Pressing the bar's
+/// free area drags the panel.
 fn floating_title_bar(
     id: crate::ui::dock::PanelId,
-    auto_collapse: bool,
     on_left: bool,
     hovered: bool,
 ) -> Element<'static, Message> {
@@ -1004,13 +980,11 @@ fn floating_title_bar(
     })
     .width(Fill)
     .height(Fill);
-    // Close and pin only show while the pointer is over the bar, as on a
+    // The close only shows while the pointer is over the bar, as on a
     // docked title bar.
     let mut bar = column![].spacing(tokens::GAP_HAIRLINE);
     if hovered {
-        bar = bar
-            .push(crate::ui::dock::close_button(id, tip))
-            .push(crate::ui::dock::pin_button(id, auto_collapse, tip));
+        bar = bar.push(crate::ui::dock::close_button(id, tip));
     }
     let bar = bar
         .push(

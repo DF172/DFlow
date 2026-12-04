@@ -3,7 +3,7 @@
 //! Lights are nonprint helper entities: the DWG reader decodes the source
 //! position and aim point (see `draftflowcodec`'s `Light`); here we synthesize a
 //! wireframe glyph so the light is visible and selectable in the editor, the
-//! same way AutoCAD shows a light symbol.
+//! same way a light symbol is normally shown.
 //!
 //! The glyph is sized in **screen space** (a roughly constant pixel size across
 //! zoom) via [`relative_render`], falling back to a small fixed world size when

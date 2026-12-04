@@ -757,7 +757,7 @@ impl CadCommand for TableditCommand {
         }
     }
 
-    // A bare Enter at the pick prompt ends the command (AutoCAD leaves the
+    // A bare Enter at the pick prompt ends the command (the reference leaves the
     // select-until-valid loop on Enter).
     fn on_enter(&mut self) -> CmdResult {
         CmdResult::Cancel

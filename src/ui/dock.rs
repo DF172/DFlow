@@ -23,12 +23,10 @@ pub enum DockMsg {
     ResizeGrab(PanelId),
     /// Reset the width of docked `panel`'s group to its default.
     WidthReset(PanelId),
-    /// Toggle `panel`'s auto-collapse (pin) behavior.
-    AutoCollapseToggle(PanelId),
     /// Close / hide `panel`.
     Close(PanelId),
     /// The pointer entered a pallet's strip icon or floating frame:
-    /// highlights the icon and, where the pallet auto-hides, reveals it.
+    /// highlights the icon.
     Hover(PanelId),
     /// The pointer left that icon or frame. Carries the pallet so a late
     /// "left" never clears the hover of the element just entered.
@@ -79,26 +77,7 @@ pub enum DockMsg {
     FloatBarPointer(iced::Point),
     /// Bring floating `panel` to the front.
     FloatRaise(PanelId),
-    /// The pointer left the edge column; collapse any auto-collapsing panel.
-    HoverExit,
-    /// The pointer entered the edge column again: keep its group revealed.
-    HoverStay,
-    /// The hover delay of the reveal / hide armed as generation `n` ran out.
-    HoverSettled(u64),
 }
-
-/// An auto-hide change waiting out [`DOCK_HOVER_DELAY`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HoverPending {
-    /// Reveal this pallet (its group, or its floating frame).
-    Reveal(PanelId),
-    /// Hide whatever auto-hiding pallet is revealed.
-    Hide,
-}
-
-/// How long the pointer must rest before an auto-hiding group reveals or
-/// hides, so passing over the strip doesn't flash groups open.
-pub const DOCK_HOVER_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// The dockable panels the application knows about. New palettes add a variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -285,15 +264,11 @@ impl Rows {
 #[serde(default)]
 pub struct DockPanel {
     pub width: f32,
-    pub auto_collapse: bool,
 }
 
 impl Default for DockPanel {
     fn default() -> Self {
-        Self {
-            width: 250.0,
-            auto_collapse: false,
-        }
+        Self { width: 250.0 }
     }
 }
 
@@ -301,7 +276,6 @@ impl DockPanel {
     fn for_id(id: PanelId) -> Self {
         Self {
             width: id.default_width(),
-            auto_collapse: false,
         }
     }
 }
@@ -510,13 +484,10 @@ pub struct DockState {
     pub right: Vec<DockGroup>,
     /// The group each edge shows (left, right).
     pub shown: (usize, usize),
-    /// Auto-hide per edge (left, right): the edge shows only its icon strip
-    /// until an icon is hovered.
-    pub auto_hide: (bool, bool),
     /// Floating panels, back → front.
     pub floating: Vec<FloatPanel>,
     /// Per-panel settings, keyed by `PanelId`: the width a pallet floats at
-    /// (and starts a new group with) and its floating auto-hide.
+    /// (and starts a new group with).
     pub panels: BTreeMap<PanelId, DockPanel>,
 }
 
@@ -526,7 +497,6 @@ impl Default for DockState {
             left: vec![DockGroup::single(PanelId::Properties)],
             right: vec![DockGroup::single(PanelId::BlockPalette)],
             shown: (0, 0),
-            auto_hide: (false, false),
             floating: Vec::new(),
             panels: BTreeMap::new(),
         }
@@ -581,20 +551,37 @@ impl DockState {
     /// resize never hit a missing configuration. Also a cheap heal for configs
     /// written by an older version (or edited by hand): a panel placed twice
     /// keeps only its first placement.
-    /// The sheet's boot layout: the drawing's pallets as a rail on the left,
-    /// the property card on the right beside the drawing it describes.
+    /// The sheet's boot layout: every palette on the right edge, so the
+    /// drawing keeps the full left side. The property card is first and is
+    /// what the edge shows until another palette is picked from its rail.
     pub fn sheet_layout() -> Self {
         Self {
-            left: vec![
+            left: Vec::new(),
+            right: vec![
+                DockGroup::single(PanelId::Properties),
                 DockGroup::single(PanelId::BlockPalette),
                 DockGroup::single(PanelId::Layers),
                 DockGroup::single(PanelId::ExternalReferences),
                 DockGroup::single(PanelId::Browser),
                 DockGroup::single(PanelId::Count),
             ],
-            right: vec![DockGroup::single(PanelId::Properties)],
             ..Self::default()
         }
+    }
+
+    /// Whether this is the previous boot layout — the drawing palettes on the
+    /// left rail, the property card alone on the right. `load_from` upgrades
+    /// exactly this layout once; customised layouts are kept.
+    pub fn is_left_rail_sheet_layout(&self) -> bool {
+        self.floating.is_empty()
+            && self.left.len() == 5
+            && self.left[0].panels == vec![PanelId::BlockPalette]
+            && self.left[1].panels == vec![PanelId::Layers]
+            && self.left[2].panels == vec![PanelId::ExternalReferences]
+            && self.left[3].panels == vec![PanelId::Browser]
+            && self.left[4].panels == vec![PanelId::Count]
+            && self.right.len() == 1
+            && self.right[0].panels == vec![PanelId::Properties]
     }
 
     /// Whether this layout is still exactly the pre-sheet default (property
@@ -687,49 +674,6 @@ impl DockState {
     /// Docked width for `id`, clamped to sane bounds.
     pub fn width(&self, id: PanelId, win_w: f32) -> f32 {
         on_screen_width(self.settings(id).width, id.max_width(), win_w)
-    }
-
-    /// The floating auto-hide flag of `id` (a docked pallet follows its
-    /// edge instead; see [`Self::auto_hides`]).
-    pub fn auto_collapse(&self, id: PanelId) -> bool {
-        self.settings(id).auto_collapse
-    }
-
-    /// Whether `side` auto-hides.
-    pub fn edge_auto_hide(&self, side: DockSide) -> bool {
-        match side {
-            DockSide::Left => self.auto_hide.0,
-            DockSide::Right => self.auto_hide.1,
-        }
-    }
-
-    /// Whether `id` auto-hides where it is: by its edge's setting when
-    /// docked, by its own when floating.
-    pub fn auto_hides(&self, id: PanelId) -> bool {
-        match self.location(id) {
-            Some((side, _)) => self.edge_auto_hide(side),
-            None => self.auto_collapse(id),
-        }
-    }
-
-    /// Flip auto-hide where `id` is: its whole edge when docked, the pallet
-    /// itself when floating. Returns the new state.
-    pub fn toggle_auto_hide(&mut self, id: PanelId) -> bool {
-        let on = !self.auto_hides(id);
-        match self.location(id) {
-            Some((DockSide::Left, _)) => self.auto_hide.0 = on,
-            Some((DockSide::Right, _)) => self.auto_hide.1 = on,
-            None => self.set_auto_collapse(id, on),
-        }
-        on
-    }
-
-    pub fn set_auto_collapse(&mut self, id: PanelId, on: bool) {
-        let entry = self
-            .panels
-            .entry(id)
-            .or_insert_with(|| DockPanel::for_id(id));
-        entry.auto_collapse = on;
     }
 
     /// Group `group`'s docked width: its own once sized, else the widest of
@@ -1178,24 +1122,22 @@ use iced::{Element, Length};
 /// chrome can adapt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Chrome {
-    /// The panel auto-collapses (its pin is on).
-    pub auto_collapse: bool,
     /// The panel floats; its title lives in the vertical side bar drawn by
     /// the floating frame instead of the horizontal title bar.
     pub floating: bool,
-    /// The pointer is over the title bar, which shows its pin and close.
+    /// The pointer is over the title bar, which shows its close button.
     pub title_hovered: bool,
 }
 
-/// The row every docked panel starts with: its title, the auto-collapse pin
-/// and close. Pressing the row starts re-docking the panel. A floating panel
+/// The row every docked panel starts with: its title and close.
+/// Pressing the row starts re-docking the panel. A floating panel
 /// gets nothing here: its frame draws a vertical title bar beside it.
 pub fn title_bar<'a>(id: PanelId, title: String, chrome: Chrome) -> Element<'a, Message> {
     title_bar_with(id, title, chrome, None)
 }
 
-/// [`title_bar`] with a pallet's own control (a menu button) before the pin
-/// and close. A floating pallet has no title bar, so the control then sits
+/// [`title_bar`] with a pallet's own control (a menu button) before the
+/// close. A floating pallet has no title bar, so the control then sits
 /// alone at the top right.
 pub fn title_bar_with<'a>(
     id: PanelId,
@@ -1211,8 +1153,8 @@ pub fn title_bar_with<'a>(
             None => Space::new().width(0).height(0).into(),
         };
     }
-    // The pin and close only show while the pointer is over the bar; the
-    // fixed height keeps the bar from jumping when they appear.
+    // The close only shows while the pointer is over the bar; the
+    // fixed height keeps the bar from jumping when it appears.
     let mut bar = row![
         text(title).size(tokens::TEXT_BODY),
         Space::new().width(Length::Fill)
@@ -1224,13 +1166,7 @@ pub fn title_bar_with<'a>(
         bar = bar.push(extra);
     }
     if chrome.title_hovered {
-        bar = bar
-            .push(pin_button(
-                id,
-                chrome.auto_collapse,
-                tooltip::Position::Bottom,
-            ))
-            .push(close_button(id, tooltip::Position::Bottom));
+        bar = bar.push(close_button(id, tooltip::Position::Bottom));
     }
     mouse_area(
         kit::wash(bar, kit::Tier::Plate, iced::Padding::from([3, 6]), "").width(Length::Fill),
@@ -1245,34 +1181,6 @@ pub fn title_bar_with<'a>(
 
 /// Height of a title bar's button row.
 const TITLE_BUTTON_H: f32 = 20.0;
-
-/// The auto-hide pin. While auto-hide is on the pin is drawn tilted instead
-/// of on a coloured background.
-pub fn pin_button<'a>(
-    id: PanelId,
-    auto_collapse: bool,
-    tip: tooltip::Position,
-) -> Element<'a, Message> {
-    let icon = crate::ui::icons::themed_secondary(
-        if auto_collapse {
-            crate::ui::icons::PIN_ACTIVE
-        } else {
-            crate::ui::icons::PIN
-        },
-        12.0,
-    );
-    let pin = plain_button(icon)
-        .on_press(Message::Dock(DockMsg::AutoCollapseToggle(id)))
-        .style(kit::subtle_style)
-        .padding([tokens::GAP_HAIRLINE, tokens::GAP_CONTROL]);
-    tooltip(
-        pin,
-        text(crate::t!("Auto-hide")).size(tokens::TEXT_MICRO),
-        tip,
-    )
-    .gap(4)
-    .into()
-}
 
 /// The close button of a panel's title bar.
 pub fn close_button<'a>(id: PanelId, tip: tooltip::Position) -> Element<'a, Message> {
@@ -1378,13 +1286,48 @@ mod tests {
     }
 
     #[test]
+    fn sheet_layout_keeps_every_palette_on_the_right() {
+        let state = DockState::sheet_layout();
+        assert!(state.left.is_empty());
+        assert_eq!(
+            state.location(PanelId::Properties),
+            Some((DockSide::Right, 0))
+        );
+        assert_eq!(
+            state.location(PanelId::BlockPalette),
+            Some((DockSide::Right, 1))
+        );
+        assert_eq!(
+            state.location(PanelId::Count),
+            Some((DockSide::Right, 5))
+        );
+        assert_eq!(state.shown(DockSide::Right), 0);
+    }
+
+    #[test]
+    fn left_rail_boot_layout_is_recognised_once() {
+        let old = DockState {
+            left: vec![
+                DockGroup::single(PanelId::BlockPalette),
+                DockGroup::single(PanelId::Layers),
+                DockGroup::single(PanelId::ExternalReferences),
+                DockGroup::single(PanelId::Browser),
+                DockGroup::single(PanelId::Count),
+            ],
+            right: vec![DockGroup::single(PanelId::Properties)],
+            ..DockState::default()
+        };
+        assert!(old.is_left_rail_sheet_layout());
+        assert!(!DockState::sheet_layout().is_left_rail_sheet_layout());
+    }
+
+    #[test]
     fn ensure_settings_seeds_missing_entries_with_defaults() {
         let mut state = DockState::default();
         state.ensure_settings();
         assert_eq!(state.width(PanelId::Properties, 1600.0), 250.0);
         assert_eq!(state.width(PanelId::GraphicAttributes, 1600.0), 250.0);
         assert_eq!(state.width(PanelId::BlockPalette, 1600.0), 260.0);
-        assert!(!state.auto_collapse(PanelId::Properties));
     }
 
     #[test]
@@ -1592,22 +1535,6 @@ mod tests {
         assert_eq!(state.group_width(DockSide::Left, 0), DOCK_MIN_W);
         state.reset_group_width(DockSide::Left, 0);
         assert_eq!(state.group_width(DockSide::Left, 0), 250.0);
-    }
-
-    #[test]
-    fn auto_hide_is_per_edge_for_docked_and_per_pallet_when_floating() {
-        let mut state = DockState::default();
-        state.join_group(PanelId::Browser, DockSide::Left, 0, 1);
-        assert!(state.toggle_auto_hide(PanelId::Properties));
-        // The whole left edge auto-hides, the right edge does not.
-        assert!(state.auto_hides(PanelId::Browser));
-        assert!(!state.auto_hides(PanelId::BlockPalette));
-        // A floating pallet keeps its own setting.
-        state.float(FloatPanel::new(PanelId::Count, 0.0, 0.0, 250.0, 300.0));
-        assert!(!state.auto_hides(PanelId::Count));
-        assert!(state.toggle_auto_hide(PanelId::Count));
-        assert!(state.auto_hides(PanelId::Count));
-        assert!(!state.edge_auto_hide(DockSide::Right));
     }
 
     #[test]

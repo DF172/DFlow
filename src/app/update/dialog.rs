@@ -128,8 +128,7 @@ impl DraftFlowCAD {
             // again once nothing is left running (#355).
             ModuleEvent::Command(cmd) => return self.dispatch_command(&cmd),
             ModuleEvent::OpenFileDialog => {
-                self.command_line
-                    .push_info(crate::t!("Open DWG/DXF: not yet implemented.").as_ref());
+                return self.update(Message::OpenFile);
             }
             ModuleEvent::ClearModels => {
                 let i = self.active_tab;
@@ -311,7 +310,7 @@ impl DraftFlowCAD {
     /// Load an external DWG/DXF at `path` and define its model-space contents as
     /// one new block in the active drawing. Returns the new block's name, or an
     /// error message. Nested block definitions are imported first so nested
-    /// INSERTs render (AutoCAD's "inserting a drawing imports its block defs").
+    /// INSERTs render (inserting a drawing imports its block definitions).
     pub(in crate::app) fn import_file_as_block(
         &mut self,
         path: std::path::PathBuf,

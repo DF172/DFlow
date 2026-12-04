@@ -61,7 +61,7 @@ impl DraftFlowCAD {
                 }
             }
 
-            self.push_undo_snapshot(i, "SYSVAR");
+            self.push_undo_snapshot(i, "System variable");
             let mut applied = serde_json::Map::new();
             for (name, value) in set {
                 if name.eq_ignore_ascii_case("clayer") {
@@ -133,7 +133,7 @@ impl DraftFlowCAD {
                 format!("Layout '{name}' already exists"),
             ));
         }
-        self.push_undo_snapshot(i, "LAYOUTCREATE");
+        self.push_undo_snapshot(i, "Layout");
         self.tabs[i]
             .scene
             .document
@@ -243,7 +243,7 @@ impl DraftFlowCAD {
             ps.set_plot_window(coord(0), coord(1), coord(2), coord(3));
             ps.plot_type = codec::objects::PlotType::Window;
         }
-        self.push_undo_snapshot(i, "PAGESETUP");
+        self.push_undo_snapshot(i, "Page Setup");
         if !self.tabs[i].scene.set_layout_plot_settings(&layout, &ps) {
             return Err(failure(
                 "layout_missing",
@@ -311,7 +311,7 @@ impl DraftFlowCAD {
             }
         }
 
-        self.push_undo_snapshot(target_index, "COPYTO");
+        self.push_undo_snapshot(target_index, "Copy");
         let mut created = Vec::new();
         {
             let scene = &mut self.tabs[target_index].scene;
@@ -348,7 +348,7 @@ impl DraftFlowCAD {
         let handles = crate::app::control::entities::hex_handles(req, "handles")?;
         let i = self.active_tab;
         crate::app::control::entities::require_existing(&self.tabs[i].scene.document, &handles)?;
-        self.push_undo_snapshot(i, "GROUPCREATE");
+        self.push_undo_snapshot(i, "Group");
         let handle = self.tabs[i].scene.create_group(name.clone(), handles);
         self.tabs[i].dirty = true;
         self.set_control_result(json!({
@@ -475,7 +475,7 @@ impl DraftFlowCAD {
             }
         }
         let identity = new_guid_v4();
-        self.push_undo_snapshot(i, "FILEIDENTITY");
+        self.push_undo_snapshot(i, "Properties");
         match marker {
             Some(handle) => {
                 crate::scene::view::dispatch::set_entity_xdata(

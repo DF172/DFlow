@@ -3,15 +3,15 @@
 // Workflow:
 //   1. REFEDIT: user picks an INSERT entity.
 //   2. The block's entities are copied into model space with the INSERT
-//      transform applied (translate + rotate + uniform scale).
+//      transform applied (translate + rotate + full scale, including
+//      non-uniform and mirrored placements).
 //   3. The user edits them with normal commands (MOVE, COPY, DELETE, …).
 //   4. REFCLOSE SAVE: temp entities are inverse-transformed back into the
 //      block definition; all INSERT references auto-update.
 //      REFCLOSE DISCARD: temp entities are removed, block unchanged.
 //
-// Limitation: non-uniform scale inserts (x_scale ≠ y_scale) are rejected
-// with an error message — full matrix inversion for those cases would
-// require per-entity matrix transforms not yet in EntityTransform.
+// The forward/inverse transforms are full affine matrices, so non-uniform
+// scale inserts round-trip exactly.
 
 use crate::t;
 use codec::{EntityType, Handle};

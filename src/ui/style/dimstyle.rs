@@ -215,7 +215,7 @@ impl canvas::Program<Message> for DimensionPreview {
         let size = self.arrow_size.clamp(5.0, 14.0);
         // Per-end arrowheads: each end draws its own resolved kind so split
         // (Dimsah) configurations read correctly. A global DIMTSZ tick still
-        // overrides both ends, matching AutoCAD precedence.
+        // overrides both ends, matching the standard precedence.
         let tick_path = |tip_x: f32, tick_size: f32| {
             canvas::Path::line(
                 Point::new(tip_x - tick_size * 0.55, y + tick_size * 0.75),

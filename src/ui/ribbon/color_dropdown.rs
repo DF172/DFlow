@@ -21,7 +21,7 @@ pub const PANEL_W: f32 = 202.0;
 const SWATCH_SIZE: f32 = 18.0;
 const SWATCH_GAP: f32 = 2.0;
 
-/// Curated 45-swatch quick pick grid measured from the AutoCAD ribbon control.
+/// Curated 45-swatch quick pick grid measured from a standard ribbon color control.
 pub const QUICK_PICK_GRID: [[(u8, u8, u8); 9]; 5] = [
     [
         (0x00, 0x00, 0x00),

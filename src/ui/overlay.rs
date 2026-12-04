@@ -3742,20 +3742,48 @@ fn draw_ucs_icon(
             frame.fill(&arrow, col);
         }
 
-        // Axis label (X / Y / Z) beyond the tip.
+        // Axis label (X / Y / Z) beyond the tip. A contrast halo under the
+        // glyph keeps it legible where the arm and the letter share the same
+        // colour; 12 px semibold reads at a glance.
         if ax.sc_len > 4.0 {
             let (nx, ny) = if ax.sc_len > 1e-3 {
                 (ax.dx / ax.sc_len, ax.dy / ax.sc_len)
             } else {
                 (1.0, 0.0)
             };
+            let label_pos = Point::new(tip.x + nx * 8.0 - 4.0, tip.y + ny * 8.0 - 6.0);
+            let halo = if is_light_bg {
+                Color {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 0.9,
+                }
+            } else {
+                Color {
+                    r: 0.05,
+                    g: 0.06,
+                    b: 0.07,
+                    a: 0.9,
+                }
+            };
+            for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                frame.fill_text(canvas::Text {
+                    content: ax.label.to_string(),
+                    position: Point::new(label_pos.x + ox, label_pos.y + oy),
+                    color: halo,
+                    size: iced::Pixels(12.0),
+                    font: crate::ui::style::tokens::UI_FONT_SEMIBOLD,
+                    shaping: iced::advanced::text::Shaping::Advanced,
+                    ..Default::default()
+                });
+            }
             frame.fill_text(canvas::Text {
                 content: ax.label.to_string(),
-                // Offset beyond tip along the axis direction; subtract ~half glyph
-                // size to visually center the single character on the axis line.
-                position: Point::new(tip.x + nx * 8.0 - 3.5, tip.y + ny * 8.0 - 5.0),
+                position: label_pos,
                 color: col,
-                size: iced::Pixels(10.0),
+                size: iced::Pixels(12.0),
+                font: crate::ui::style::tokens::UI_FONT_SEMIBOLD,
                 shaping: iced::advanced::text::Shaping::Advanced,
                 ..Default::default()
             });

@@ -1042,6 +1042,9 @@ impl DraftFlowCAD {
                 // A dialog that was dismissed is only still on screen because
                 // its fade has not landed yet; this is the tick that lands it.
                 self.settle_modal_exit();
+                // A rail-triggered column collapse waits for its slide to
+                // land before the edge stops drawing; this frame settles it.
+                self.settle_dock_collapse();
                 // The drag-start ghost's dissolve is read from the scene at
                 // draw time, so the eased factor has to be written back while
                 // the track is still settling (item 17).
@@ -4128,22 +4131,12 @@ impl DraftFlowCAD {
                 sel.input.right_dragging = false;
                 sel.orbit.pivot = None;
                 if !was_click {
-                    return Task::none();
-                }
-                // A command name (or option keyword / value) typed into the
-                // command line but not yet entered runs on right-click, exactly
-                // as pressing Enter would. Route through CommandFinalize — the
-                // canonical Enter action — so the same MText / grip-popup guards
-                // apply and a non-empty line is forwarded to the submit path.
-                // Without this the typed text would be swallowed by the context
-                // menu (when idle) or the Enter cycle. Every other right-click
-                // behaviour below is unchanged and only applies when the command
-                // line is empty. Pending text always runs and resets the Enter
-                // cycle so the next right-click acts as Enter again.
-                if !self.command_line.input.trim().is_empty() {
+                    // A right-drag is a box selection, never a click or a
+                    // menu: finish the marquee and reset the Enter cycle so
+                    // the next right-click starts fresh.
                     sel.input.right_click_entered = false;
                     drop(sel);
-                    return self.update(Message::CommandFinalize);
+                    return self.finish_right_drag_selection();
                 }
                 // A right-click. What it does is the user's choice (Options →
                 // User Preferences, SHORTCUTMENU in commercial solutions):
@@ -4168,6 +4161,19 @@ impl DraftFlowCAD {
                     }
                 };
                 if !open_menu {
+                    // This right-click acts as Enter, so a command name (or
+                    // option keyword / value) typed into the command line but
+                    // not yet entered runs first, exactly as pressing Enter
+                    // would. Route through CommandFinalize — the canonical
+                    // Enter action — so the same MText / grip-popup guards
+                    // apply and a non-empty line is forwarded to the submit
+                    // path. When the menu opens instead (below), the typed
+                    // text stays put so picking Enter from the menu runs it.
+                    if !self.command_line.input.trim().is_empty() {
+                        sel.input.right_click_entered = false;
+                        drop(sel);
+                        return self.update(Message::CommandFinalize);
+                    }
                     sel.input.right_click_entered = true;
                     drop(sel);
                     // CommandFinalize is Enter during a command and "repeat

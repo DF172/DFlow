@@ -35,7 +35,7 @@
 
 ; ── 产品基本信息 ────────────────────────────────────────────────────────────
 #define MyAppName "DraftFlow CAD"
-#define MyAppVersion "1.0.1"          ; ← 与 Cargo.toml 的 version、exe 的 FileVersion 同步
+#define MyAppVersion "1.0.2"          ; ← 与 Cargo.toml 的 version、exe 的 FileVersion 同步
 #define MyAppVersionInfo MyAppVersion + ".0"  ; VersionInfo 需要 4 段；版本改为 4 段时删掉拼接
 #define MyAppPublisher "DraftFlow CAD"
 #define MyAppURL "https://github.com/DF172/DFlow"

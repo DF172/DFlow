@@ -95,7 +95,7 @@ pub fn document_lt_segments(document: &CadDocument, name: &str) -> Option<Comple
         // text / shape — the pen advances across the element's length before the
         // glyph is placed, so the text lands at the element's *end* (inside the
         // gap), matching the `.lin` token order (`dash, -space, ["TEXT"], …`) and
-        // AutoCAD's placement. Putting the text first drops it onto the preceding
+        // reference placement. Putting the text first drops it onto the preceding
         // dash, so the dash strikes through the glyphs.
         let len = e.length as f32;
         if len > 1e-9 {

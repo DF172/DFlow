@@ -158,9 +158,9 @@ fn far_from_origin_pattern_hatch_still_fills() {
     );
 }
 
-// A TEXTBOX boundary path (AutoCAD's text-bounding-box, used only for island
-// detection) must NOT be filled. Painting its rectangle solid produces a
-// phantom bar AutoCAD never shows.
+// A TEXTBOX boundary path (the text-bounding-box convention, used only for
+// island detection) must NOT be filled. Painting its rectangle solid produces a
+// phantom bar that is never shown.
 #[test]
 fn textbox_boundary_path_is_not_filled() {
     fn rect_path(x0: f64, y0: f64, x1: f64, y1: f64) -> BoundaryPath {

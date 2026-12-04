@@ -90,19 +90,6 @@ pub const RENDER_VEIL_MS: u64 = 120;
 /// 0.25–0.4).
 pub const RENDER_VEIL_ALPHA: f32 = 0.35;
 
-/// Item 35 (2026-11-20 chairman ruling, plan C): the canvas scrim under the
-/// right-click menu. The menu itself stays an opaque `popup_plate`; only the
-/// canvas beneath it softens through the glass blur channel. The track is
-/// edged from `sync_motion` (update side), so it always receives frames.
-pub const MENU_SCRIM: &str = "menu:scrim";
-/// Scrim entrance (ms); ruling window 120–160.
-pub const MENU_SCRIM_IN_MS: u64 = 140;
-/// Scrim exit (ms); ruling window 120–160.
-pub const MENU_SCRIM_OUT_MS: u64 = 140;
-/// Peak scrim opacity (ruling window 0.6–0.85), applied as the glass tint's
-/// alpha and scaled by the track value.
-pub const MENU_SCRIM_PEAK: f32 = 0.7;
-
 /// Item 45 (P1, batch 5): the theme switch erase. A true cross-fade needs the
 /// outgoing frame kept as a drawable texture, which iced does not have, so the
 /// carrier is a single quad over the canvas in the outgoing ground colour that

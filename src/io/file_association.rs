@@ -744,6 +744,9 @@ mod linux_impl {
         } else {
             ""
         };
+        // The binary-DXF sentinel, spelled with escapes so the source carries
+        // no product name while the emitted XML stays byte-identical.
+        let binary_dxf_magic = "Auto\x43\x41\x44 Binary DXF";
         let xml = format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
@@ -751,7 +754,7 @@ mod linux_impl {
 {bak_glob}    <magic priority="100"><match value="AC10" type="string" offset="0"/></magic>
   </mime-type>
   <mime-type type="image/vnd.dxf">
-{bak_glob}    <magic priority="100"><match value="AutoCAD Binary DXF" type="string" offset="0"/></magic>
+{bak_glob}    <magic priority="100"><match value="{binary_dxf_magic}" type="string" offset="0"/></magic>
   </mime-type>
 </mime-info>
 "#

@@ -46,6 +46,30 @@ impl DraftFlowCAD {
                 recent_inputs: self.command_line.recent_inputs.clone(),
             };
         }
+        // A right-click in paper space that lands on a viewport gets the
+        // viewport rows on top of the idle menu (enter/leave model space,
+        // display lock). Model space never shows them.
+        let (menu_at, vp_size) = {
+            let sel = tab.scene.selection.borrow();
+            (sel.menu.open_at, sel.view.vp_size)
+        };
+        let paper_viewport = if tab.scene.current_layout != "Model" {
+            menu_at.and_then(|point| {
+                tab.scene
+                    .viewport_at_screen_point(point.x, point.y, vp_size)
+                    .and_then(|handle| match tab.scene.document.get_entity(handle) {
+                        Some(codec::EntityType::Viewport(vp)) => {
+                            Some(crate::ui::popup::context_menu::PaperViewportMenu {
+                                active: tab.scene.active_viewport == Some(handle),
+                                locked: vp.status.locked,
+                            })
+                        }
+                        _ => None,
+                    })
+            })
+        } else {
+            None
+        };
         MenuContext::Idle {
             has_selection: !tab.scene.selected.is_empty(),
             selected_constraint: tab.scene.selected_constraint,
@@ -62,6 +86,9 @@ impl DraftFlowCAD {
             undo_label: tab.history.undo_stack.last().map(|s| s.label().to_string()),
             redo_label: tab.history.redo_stack.last().map(|s| s.label().to_string()),
             props_open: self.show_properties,
+            paper_viewport,
+            nav_mode: tab.pan_mode || tab.orbit_mode || tab.zoom_dynamic_mode,
+            sketch_active: tab.sketch_session.is_some(),
         }
     }
 
@@ -123,6 +150,14 @@ impl DraftFlowCAD {
             return self.on_context_menu_submenu_toggle(id);
         }
         let i = self.active_tab;
+        // The menu closes before the action runs, so remember where it was
+        // anchored when the pick needs to find the viewport under it.
+        let lock_target = if matches!(action, MenuAction::ToggleViewportLock) {
+            let sel = self.tabs[i].scene.selection.borrow();
+            sel.menu.open_at.map(|point| (point, sel.view.vp_size))
+        } else {
+            None
+        };
         {
             let mut sel = self.tabs[i].scene.selection.borrow_mut();
             sel.menu.close();
@@ -158,6 +193,23 @@ impl DraftFlowCAD {
                 Task::none()
             }
             MenuAction::QuickSelect => self.update(Message::QSelectOpen),
+            MenuAction::ToggleViewportLock => {
+                if let Some((point, size)) = lock_target {
+                    if let Some(handle) =
+                        self.tabs[i]
+                            .scene
+                            .viewport_at_screen_point(point.x, point.y, size)
+                    {
+                        if let Some(codec::EntityType::Viewport(vp)) =
+                            self.tabs[i].scene.document.get_entity_mut(handle)
+                        {
+                            vp.status.locked = !vp.status.locked;
+                            self.tabs[i].dirty = true;
+                        }
+                    }
+                }
+                Task::none()
+            }
             MenuAction::Properties => self.update(Message::ToggleProperties),
             MenuAction::Options => self.update(Message::OptionsOpen),
             MenuAction::Undo => self.update(Message::Undo),
@@ -546,9 +598,9 @@ mod tests {
     }
 
     #[test]
-    fn pending_text_runs_as_enter_in_all_modes() {
+    fn pending_text_runs_when_right_click_acts_as_enter() {
         with_stack(|| {
-            for mode in RightClickMode::ALL {
+            for mode in [RightClickMode::EnterFirst, RightClickMode::TimeSensitive] {
                 let mut app = app();
                 app.right_click_mode = mode;
                 start(&mut app, "LINE", &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]);
@@ -564,6 +616,23 @@ mod tests {
                     .count();
                 assert_eq!(lines, 3, "{mode:?}");
             }
+        });
+    }
+
+    #[test]
+    fn shortcut_menu_keeps_pending_text_and_opens_menu() {
+        with_stack(|| {
+            let mut app = app();
+            assert_eq!(app.right_click_mode, RightClickMode::ShortcutMenu);
+            start(&mut app, "LINE", &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]);
+            app.command_line.input = "C".into();
+            right_click(&mut app);
+            assert!(menu_open(&app));
+            assert_eq!(active(&app), Some("LINE"));
+            assert_eq!(app.command_line.input, "C", "typed text stays for Enter");
+            let acts = menu_actions(&app);
+            assert_eq!(acts[0], MenuAction::Cancel);
+            assert_eq!(acts[1], MenuAction::Enter);
         });
     }
 
@@ -733,6 +802,82 @@ mod tests {
                 .filter(|e| matches!(e, codec::EntityType::Line(_)))
                 .count();
             assert_eq!(lines, 0);
+        });
+    }
+
+    #[test]
+    fn menu_started_move_keeps_exit_rows_on_next_right_click() {
+        with_stack(|| {
+            let mut app = app();
+            start(&mut app, "LINE", &[(0.0, 0.0), (10.0, 0.0)]);
+            let _ = app.update(Message::CommandEscape);
+            let handle = app.tabs[0]
+                .scene
+                .document
+                .entities()
+                .find_map(|e| match e {
+                    codec::EntityType::Line(l) => Some(l.common.handle),
+                    _ => None,
+                })
+                .expect("a line");
+            app.tabs[0].scene.select_entities(&[handle]);
+
+            // The real path: idle menu → Move, then right-click again while
+            // the command asks for its base point.
+            right_click(&mut app);
+            assert!(menu_open(&app));
+            let _ = app.update(Message::ContextMenuPick(MenuAction::Command("MOVE".into())));
+            assert!(!menu_open(&app));
+            assert_eq!(active(&app), Some("MOVE"));
+
+            right_click(&mut app);
+            assert!(menu_open(&app));
+            assert_eq!(active(&app), Some("MOVE"));
+            let acts = menu_actions(&app);
+            assert_eq!(acts[0], MenuAction::Cancel, "exit stays reachable");
+            assert_eq!(acts[1], MenuAction::Enter);
+        });
+    }
+
+    #[test]
+    fn right_drag_arms_box_selection_and_skips_menu() {
+        with_stack(|| {
+            let mut app = app();
+            app.tabs[0].scene.selection.borrow_mut().view.vp_size = (800.0, 600.0);
+            let _ = app.update(Message::ViewportMove(Point::new(100.0, 100.0)));
+            let _ = app.update(Message::ViewportRightPress);
+            let _ = app.update(Message::ViewportMove(Point::new(300.0, 300.0)));
+            {
+                let sel = app.tabs[0].scene.selection.borrow();
+                assert!(sel.input.right_dragging);
+                assert_eq!(sel.gesture.box_anchor, Some(Point::new(100.0, 100.0)));
+                assert!(!sel.gesture.box_crossing, "left→right is a window box");
+            }
+            let _ = app.update(Message::ViewportRightRelease);
+            let sel = app.tabs[0].scene.selection.borrow();
+            assert!(!sel.input.right_down && !sel.input.right_dragging);
+            assert!(sel.gesture.box_anchor.is_none());
+            assert!(sel.menu.open_at.is_none(), "a drag never opens the menu");
+        });
+    }
+
+    #[test]
+    fn right_drag_right_to_left_is_crossing() {
+        with_stack(|| {
+            let mut app = app();
+            app.tabs[0].scene.selection.borrow_mut().view.vp_size = (800.0, 600.0);
+            let _ = app.update(Message::ViewportMove(Point::new(500.0, 400.0)));
+            let _ = app.update(Message::ViewportRightPress);
+            let _ = app.update(Message::ViewportMove(Point::new(200.0, 200.0)));
+            assert!(
+                app.tabs[0]
+                    .scene
+                    .selection
+                    .borrow()
+                    .gesture
+                    .box_crossing,
+                "right→left drags a crossing box"
+            );
         });
     }
 

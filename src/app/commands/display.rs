@@ -633,13 +633,6 @@ impl DraftFlowCAD {
                 return Some(Task::done(Message::ToggleQuickProperties));
             }
 
-            // ── TOOLPALETTES — not yet implemented ───────────────────────────────
-            "TOOLPALETTES" => {
-                self.command_line.push_info(
-                    crate::t!("TOOLPALETTES: Tool Palettes not yet implemented.").as_ref(),
-                );
-            }
-
             // ── XDATA — read/write extended entity data ──────────────────────────
             // XDATA LIST             — show all xdata records on selected entities
             // XDATA SET <app> <str>  — append a string xdata value for <app>
@@ -2046,9 +2039,10 @@ impl DraftFlowCAD {
             }
 
             "UNDERLAYLAYERS" | "ULAYERS" => self.open_underlay_layers_dialog(i),
-            "RECAP" | "SYNCPVIEWPORTS" => {
-                self.command_line
-                    .push_info(crate::tf!("{cmd}: not yet implemented.").as_ref());
+            // RECAP attaches a point cloud through the same picker as
+            // POINTCLOUDATTACH; SYNCPVIEWPORTS is handled in view.rs.
+            "RECAP" => {
+                return Some(Task::done(Message::PointCloudAttachPick));
             }
 
             _ => return None,

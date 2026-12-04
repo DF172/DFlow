@@ -1,12 +1,12 @@
 //! Proxy entity graphics — the cached vector preview an application stores
 //! alongside a custom entity so viewers without its object enabler can still
-//! draw something. AutoCAD falls back to exactly this; so do we (e.g. an
-//! AutoCAD Architecture door/wall, or an ACAD_TABLE, arrives as an `Unknown`
-//! entity we cannot interpret, but it ships this preview).
+//! draw something. The reference implementation falls back to exactly this;
+//! so do we (e.g. a third-party door/wall object, or an ACAD_TABLE, arrives as
+//! an `Unknown` entity we cannot interpret, but it ships this preview).
 //!
-//! LibreDWG and ACadSharp both keep the blob raw and never parse it, so there
+//! Existing open decoders keep the blob raw and never parse it, so there
 //! is no reference decoder to copy. The layout below was reverse-engineered
-//! from real previews (a Raster Design image frame; an ACA door, wall; an
+//! from real previews (a Raster Design image frame; a door, wall; an
 //! ACAD_TABLE) and is deliberately conservative: it reads only the primitive
 //! records it has verified and treats every other record as an opaque trait.
 //!
@@ -36,7 +36,7 @@
 pub enum ProxyColor {
     /// ByLayer / ByBlock — inherit the entity's own colour.
     Inherit,
-    /// A specific AutoCAD Color Index (1..=255).
+    /// A specific color index (1..=255).
     Aci(u8),
     /// A specific true colour.
     Rgb(u8, u8, u8),
@@ -389,7 +389,7 @@ fn utf16_strings(data: &[u8]) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// The real 140-byte preview of an Autodesk Raster Design embedded raster
+    /// The real 140-byte preview of a raster-design embedded raster
     /// image: a single type-6 poly-line, its frame closed back to the origin.
     #[test]
     fn decodes_the_raster_design_image_frame() {

@@ -595,7 +595,9 @@ impl DraftFlowCAD {
         };
 
         let i = self.active_tab;
-        self.push_undo_snapshot(i, "ENTITIESCREATE");
+        // User-facing label: the context menu echoes it as "Undo {label}" and
+        // translates it through the catalog. Never leak the internal op token.
+        self.push_undo_snapshot(i, "Create");
         // Auto-create missing layers (Catalog §1.4: "create layer if missing")
         // after the undo snapshot, so undo removes them together with the
         // entities.
@@ -639,7 +641,7 @@ impl DraftFlowCAD {
         let handles = hex_handles(req, "handles")?;
         let i = self.active_tab;
         require_existing(&self.tabs[i].scene.document, &handles)?;
-        self.push_undo_snapshot(i, "ENTITIESDELETE");
+        self.push_undo_snapshot(i, "Erase");
         self.tabs[i].scene.erase_entities(&handles);
         self.post_ref_op(i);
         let erased = handles.len();
@@ -752,7 +754,7 @@ impl DraftFlowCAD {
             })
         };
 
-        self.push_undo_snapshot(i, "ENTITIESTRANSFORM");
+        self.push_undo_snapshot(i, "Transform");
         let scene = &mut self.tabs[i].scene;
         let mut created: Vec<String> = Vec::new();
         let affected;
@@ -839,7 +841,7 @@ impl DraftFlowCAD {
         let values = parse_xdata_values(req)?;
         let i = self.active_tab;
         require_existing(&self.tabs[i].scene.document, &handles)?;
-        self.push_undo_snapshot(i, "XDATASET");
+        self.push_undo_snapshot(i, "Properties");
         {
             let document = &mut self.tabs[i].scene.document;
             for handle in &handles {
@@ -923,7 +925,7 @@ impl DraftFlowCAD {
             -base.x, -base.y, -base.z,
         ));
         let block_to_world = codec::types::Transform::from_translation(insert_at);
-        self.push_undo_snapshot(i, "BLOCKDEFINE");
+        self.push_undo_snapshot(i, "Block");
         // CF-01.3 (barcode re-import): `replace:true` drops the previous
         // definition — its children, markers and inserts — inside the same
         // undo step, so the new definition can take the name.

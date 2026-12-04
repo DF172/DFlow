@@ -664,9 +664,9 @@ fn load_from(path: Option<&std::path::Path>) -> (AppConfig, Option<SettingsFault
     match std::fs::read_to_string(path) {
         Ok(body) => match serde_json::from_str::<AppConfig>(&body) {
             Ok(mut config) => {
-                // A profile still carrying the pre-sheet default layout is
-                // upgraded once, in place; a customised layout is kept.
-                if config.dock.is_legacy_default() {
+                // A profile still carrying one of the boot layouts is upgraded
+                // once, in place; a customised layout is kept.
+                if config.dock.is_legacy_default() || config.dock.is_left_rail_sheet_layout() {
                     config.dock = crate::ui::dock::DockState::sheet_layout();
                 }
                 (config, None)

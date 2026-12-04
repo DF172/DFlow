@@ -1043,7 +1043,7 @@ impl DraftFlowCAD {
 
     /// Read or write the mapping list as plain `from -> to` lines.
     ///
-    /// A drawing standards file is where AutoCAD keeps these, but writing them
+    /// A drawing standards file is a common place for these, but writing them
     /// there would mean inventing a place inside the DWG for something no other
     /// application reads back. A small text file beside the drawing carries the
     /// same information without touching the drawing's own structure.

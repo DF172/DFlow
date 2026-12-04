@@ -3048,7 +3048,6 @@ pub(super) fn message_attribute(source: &str) -> Option<(&'static str, &'static 
         "TEXTMASK: select text objects first." => Some(("annotate", "textmask-select-text-objects-first")),
         "TOLERANCE  Enter tolerance text:" => Some(("annotate", "tolerance-enter-tolerance-text")),
         "TOLERANCE  Specify insertion point  [%{text}]:" => Some(("annotate", "tolerance-specify-insertion-point-text")),
-        "TOOLPALETTES: Tool Palettes not yet implemented." => Some(("view", "toolpalettes-tool-palettes-not-yet-implemented")),
         "TORIENT  New absolute rotation <Most Readable>:" => Some(("modify", "torient-new-absolute-rotation-most-readable")),
         "TORIENT  Specify second point:" => Some(("modify", "torient-specify-second-point")),
         "TRACE  Specify next point  [Undo]:" => Some(("draw", "trace-specify-next-point-undo")),

@@ -903,11 +903,6 @@ pub(super) struct DraftFlowCAD {
     render_bar_w: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// Whether the visual-style flyout beside the active viewport is open.
     render_mode_menu_open: bool,
-    /// Item 35 (C): latch for the canvas scrim under the right-click menu.
-    /// `sync_motion` edges the MENU_SCRIM track on this changing, so every
-    /// open/close path (including the direct `open_at = None` writes) fades
-    /// the scrim without touching those call sites.
-    menu_scrim_open: bool,
     /// Mode whose sample is shown while the pointer moves through the flyout.
     /// This does not alter the drawing until the corresponding row is clicked.
     render_mode_preview: Option<codec::entities::ViewportRenderMode>,
@@ -947,14 +942,6 @@ pub(super) struct DraftFlowCAD {
     pub(crate) bg_picker: Option<BgTarget>,
     /// General edge-stack dock layout for the side panels.
     pub(crate) dock: crate::ui::dock::DockState,
-    /// Pallet revealed although it auto-hides (its edge's group, or its
-    /// floating frame): hovered, being dragged, or just opened. Cleared when
-    /// the pointer leaves.
-    pub(crate) dock_peek: Option<crate::ui::dock::PanelId>,
-    /// Reveal or hide waiting out the hover delay, with the generation its
-    /// timer carries; any newer hover supersedes it.
-    pub(crate) dock_hover_pending: Option<crate::ui::dock::HoverPending>,
-    pub(crate) dock_hover_gen: u64,
     /// What the pointer is dragging in the dock (pallet, group, width,
     /// splitter, floating size, Layer Manager column).
     pub(crate) dock_drag: Option<crate::ui::dock::DockDrag>,
@@ -970,7 +957,14 @@ pub(super) struct DraftFlowCAD {
     pub(crate) dock_land_panel: Option<crate::ui::dock::PanelId>,
     /// Unit direction of the landing overshoot for `dock_land_panel`.
     pub(crate) dock_land_dir: iced::Vector,
-    /// Docked panel whose title bar the pointer is over (shows pin / close).
+    /// A rail-triggered column collapse whose slide is still running: (side,
+    /// group). The column's collapsed flag flips only when its track lands,
+    /// so the edge shrinks instead of vanishing in one frame.
+    pub(crate) dock_collapsing: Option<(crate::app::config::DockSide, usize)>,
+    /// Per edge (left, right): the shared column was put away from its rail.
+    /// The icon strip stays; clicking any icon brings the column back.
+    pub(crate) dock_collapsed: (bool, bool),
+    /// Docked panel whose title bar the pointer is over (shows close).
     pub(crate) dock_title_hover: Option<crate::ui::dock::PanelId>,
     /// Edge whose icon-strip pallet menu (+) is open.
     pub(crate) dock_edge_menu: Option<crate::app::config::DockSide>,
@@ -4404,7 +4398,6 @@ impl DraftFlowCAD {
             show_viewcube: true,
             render_bar_w: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0)),
             render_mode_menu_open: false,
-            menu_scrim_open: false,
             render_mode_preview: None,
             show_properties: true,
             show_layers: false,
@@ -4425,9 +4418,6 @@ impl DraftFlowCAD {
             block_palette: Default::default(),
             xref_manager: Default::default(),
             dock: Default::default(),
-            dock_peek: None,
-            dock_hover_pending: None,
-            dock_hover_gen: 0,
             dock_float_menu: None,
             dock_float_pointer: iced::Point::ORIGIN,
             dock_float_menu_at: iced::Point::ORIGIN,
@@ -4436,6 +4426,8 @@ impl DraftFlowCAD {
             dock_drag_delta: iced::Vector::ZERO,
             dock_land_panel: None,
             dock_land_dir: iced::Vector::ZERO,
+            dock_collapsing: None,
+            dock_collapsed: (false, false),
             dock_title_hover: None,
             dock_edge_menu: None,
             dock_grip_hover: None,

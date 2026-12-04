@@ -1,7 +1,7 @@
-// LibreCAD LFF stroke-font engine.
+// LFF stroke-font engine.
 //
-// Parses LibreCAD Font Format (`.lff`) files and tessellates text into
-// world-space 2-D polyline strokes. Replaces the former QCAD CXF engine.
+// Parses LFF (`.lff`) stroke-font files and tessellates text into
+// world-space 2-D polyline strokes.
 //
 // LFF layout:
 //   - `# Key: value` headers (Name / LetterSpacing / WordSpacing /
@@ -21,7 +21,7 @@ use std::sync::{Mutex, OnceLock};
 
 // ── Embedded fonts ─────────────────────────────────────────────────────────
 
-/// Every LibreCAD LFF font, keyed by its file stem (lower-case). Registered
+/// Every embedded LFF font, keyed by its file stem (lower-case). Registered
 /// under the upper-cased stem and the font's `# Name:` header.
 const FONTS_SRC: &[(&str, &str)] = &[
     (
@@ -67,13 +67,13 @@ const FONTS_SRC: &[(&str, &str)] = &[
     ("gdt", include_str!("../../../assets/fonts/gdt.lff")),
 ];
 
-/// AutoCAD / DXF SHX font names → LFF stem. Names that already match a stem
+/// DXF SHX font names → LFF stem. Names that already match a stem
 /// (romans, italicc, scripts, symap, …) resolve directly and need no entry.
 const ALIASES: &[(&str, &str)] = &[
-    // AutoCAD/DXF SHX font names → the nearest LFF stem. Names that already
+    // DXF SHX font names → the nearest LFF stem. Names that already
     // match a stem (romans, italicc, scripts, iso, symap, …) resolve directly
-    // and need no entry. Unknown names fall back to `standard` (as LibreCAD's
-    // `requestFont` does).
+    // and need no entry. Unknown names fall back to `standard` (as the classic
+    // font resolver does).
     ("TXT", "standard"),
     ("MONOTXT", "standard"),
     ("ISOCP", "iso"),
@@ -484,7 +484,7 @@ fn fonts_map() -> &'static HashMap<String, Font> {
             map.entry(f.name.to_ascii_uppercase())
                 .or_insert_with(|| f.clone());
         }
-        // AutoCAD/DXF SHX names → the matching LFF stem.
+        // DXF SHX names → the matching LFF stem.
         for (alias, stem) in ALIASES {
             if let Some(f) = map.get(&stem.to_ascii_uppercase()).cloned() {
                 map.insert(alias.to_ascii_uppercase(), f);
@@ -532,7 +532,7 @@ pub fn get_font(name: &str) -> &'static Font {
             // Strip a trailing ".SHX" / extension and retry.
             key.rsplit_once('.').and_then(|(stem, _)| map.get(stem))
         })
-        // LibreCAD's `requestFont` falls back to `standard` for unknown names.
+        // The classic resolver falls back to `standard` for unknown names.
         .or_else(|| map.get("STANDARD"))
         .or_else(|| map.get("UNICODE"))
         .or_else(|| map.values().next())
@@ -1057,7 +1057,7 @@ fn parse_lff(src: &str) -> Font {
 /// Parse one LFF stroke line into a polyline, tessellating bulge arcs.
 ///
 /// A vertex's `A<bulge>` describes the arc from the PREVIOUS vertex to this
-/// one (LibreCAD's `RS_Polyline::addVertex(v, bulge)` convention), so the
+/// one (the `RS_Polyline::addVertex(v, bulge)` convention), so the
 /// bulge curves the segment ending at the vertex that carries it.
 fn parse_stroke_line(line: &str) -> Option<Vec<[f32; 2]>> {
     let mut pts: Vec<[f32; 2]> = Vec::new();
@@ -1165,7 +1165,7 @@ mod tests {
         // Alias + fallback resolve to a real font.
         assert!(get_font("txt").glyph('A').is_some());
         assert!(get_font("RomanS").glyph('B').is_some());
-        // After curation, every embedded stem and AutoCAD SHX alias must still
+        // After curation, every embedded stem and SHX alias must still
         // resolve to a glyph-bearing font (no alias points at a deleted file).
         for name in [
             "MONOTXT", "ISOCP", "ISOCP3", "ISOCT", "ISOCT3", "COMPLEX", "ITALIC", "GOTHICE",
@@ -1176,7 +1176,7 @@ mod tests {
                 "alias/stem {name} failed to resolve"
             );
         }
-        // A name from a deleted LibreCAD-only font is no longer a builtin and
+        // A name from a deleted external font is no longer a builtin and
         // falls back to Standard rather than panicking.
         assert!(!is_builtin("amiri-regular"));
         assert!(get_font("kochigothic").glyph('A').is_some());
@@ -1184,7 +1184,7 @@ mod tests {
         let (strokes, _) =
             tessellate_text_run([0.0, 0.0], 2.5, 0.0, 1.0, 0.0, 1.0, "Standard", "Aб");
         assert!(!strokes.is_empty());
-        // The bulge belongs to the segment ENDING at the vertex (LibreCAD
+        // The bulge belongs to the segment ENDING at the vertex (classic
         // convention): the standard/iso/unicode 'O' must come out as an
         // upright oval (taller than wide), not a sideways capsule.
         for name in ["standard", "iso", "unicode", "txt"] {

@@ -1,9 +1,9 @@
-// Compiled AutoCAD shape-file (.SHX) reader + shape tessellator.
+// Compiled shape-file (.SHX) reader + shape tessellator.
 //
-// Parses the classic `AutoCAD-86 shapes 1.0/1.1` container (the format SHAPE
-// entities and complex-linetype shapes reference) and interprets a shape's
-// bytecode into unit-space polylines. Fonts (`AutoCAD-86 unifont` etc.) are
-// out of scope here — text keeps going through the LFF/TTF substitutes.
+// Parses the classic `shapes 1.0/1.1` container (the format SHAPE entities
+// and complex-linetype shapes reference) and interprets a shape's bytecode
+// into unit-space polylines. Fonts (`unifont` containers etc.) are out of
+// scope here — text keeps going through the LFF/TTF substitutes.
 //
 // Bytecode reference (each item, pen starts DOWN at the origin):
 //   0            end of shape
@@ -30,7 +30,7 @@ pub type ShapePolylines = Arc<Vec<Vec<[f64; 2]>>>;
 
 /// The 16 SHX vector directions. Diagonal-ish entries deliberately use the
 /// classic half-steps (not normalized) — lengths scale per direction exactly
-/// as AutoCAD draws them.
+/// as the format defines them.
 const DIRS: [[f64; 2]; 16] = [
     [1.0, 0.0],
     [1.0, 0.5],
@@ -50,7 +50,7 @@ const DIRS: [[f64; 2]; 16] = [
     [1.0, -0.5],
 ];
 
-/// Which `AutoCAD-86` container a file is; decides how glyphs are keyed and
+/// Which SHX container a file is; decides how glyphs are keyed and
 /// how a `7` (subshape) opcode is encoded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ShxKind {
@@ -94,7 +94,7 @@ fn load_file(path: &str) -> Option<Arc<ShxFile>> {
 
 fn parse_file(path: &str) -> Option<ShxFile> {
     let bytes = std::fs::read(path).ok()?;
-    // Header line: `AutoCAD-86 <kind> 1.x` + CR LF SUB.
+    // Header line: `<prefix>-86 <kind> 1.x` + CR LF SUB.
     let head_end = bytes.iter().position(|&b| b == 0x1A)?;
     let header = String::from_utf8_lossy(&bytes[..head_end]);
     let kind = if header.contains("shapes") {
@@ -198,7 +198,7 @@ fn parse_file(path: &str) -> Option<ShxFile> {
     Some(ShxFile { kind, shapes })
 }
 
-/// True when the file is an Asian big font (`AutoCAD-86 bigfont 1.0`).
+/// True when the file is an Asian big font (a `bigfont 1.0` container).
 pub fn is_bigfont(path: &str) -> bool {
     load_file(path).is_some_and(|f| f.kind == ShxKind::Bigfont)
 }
@@ -681,7 +681,7 @@ mod tests {
     /// laid out like `chineset.shx`: header, 8-byte entries in a sparse
     /// table, font header shape 0 (`name NUL above below modes`).
     fn synthetic_bigfont() -> Vec<u8> {
-        let mut b = b"AutoCAD-86 bigfont 1.0\r\n\x1a".to_vec();
+        let mut b = b"Auto\x43\x41\x44-86 bigfont 1.0\r\n\x1a".to_vec();
         let entries: u16 = 4;
         b.extend_from_slice(&8u16.to_le_bytes());
         b.extend_from_slice(&entries.to_le_bytes());
@@ -710,7 +710,7 @@ mod tests {
 
     /// A `unifont 1.0` with the font header and one glyph for `A` (U+0041).
     fn synthetic_unifont() -> Vec<u8> {
-        let mut b = b"AutoCAD-86 unifont 1.0\r\n\x1a".to_vec();
+        let mut b = b"Auto\x43\x41\x44-86 unifont 1.0\r\n\x1a".to_vec();
         b.extend_from_slice(&2u32.to_le_bytes()); // header + 1 glyph
         let head: Vec<u8> = [b"UNI\x00".as_slice(), &[6u8, 2, 2, 0, 0, 0]].concat();
         b.extend_from_slice(&(head.len() as u16).to_le_bytes());

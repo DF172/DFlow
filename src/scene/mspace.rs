@@ -470,7 +470,7 @@ impl Scene {
     /// Zoom the active viewport's model-space view by `steps` notches.
     /// Positive = zoom in (increase detail), negative = zoom out.
     /// `cursor_paper`: optional paper-space XY of the cursor; when supplied the
-    /// model point under the cursor is kept stationary (AutoCAD-style zoom).
+    /// model point under the cursor is kept stationary (anchored zoom).
     /// No-op when there is no active viewport.
     pub fn zoom_active_viewport(&mut self, steps: f32, cursor_paper: Option<glam::Vec2>) {
         let vp_handle = match self.active_viewport {

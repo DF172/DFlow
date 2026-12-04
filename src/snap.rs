@@ -1309,7 +1309,7 @@ impl Snapper {
         // Object snaps therefore NEVER catch grid points; only when grid snap is
         // on can a grid corner be picked. It is evaluated first and at the
         // lowest priority, so any object snap inside the aperture overrides it.
-        // Unlike object snap, grid snap LOCKS: like AutoCAD SNAP, every point
+        // Unlike object snap, grid snap LOCKS: like classic SNAP, every point
         // rounds to the grid — it is not gated by the aperture. (Gating it
         // would break as soon as the fixed SNAPUNIT spacing differs from the
         // adaptive visible-grid step on screen.)
@@ -5418,7 +5418,7 @@ mod ext_tests {
 
         // 500 px per world unit: the cursor sits ~160 px from the nearest
         // grid corner — far outside the 15 px aperture — yet SNAP must still
-        // lock like AutoCAD instead of magnetizing only when near a point.
+        // lock in place instead of magnetizing only when near a point.
         let cursor_world = DVec3::new(0.32, 0.47, 500.0);
         let cursor_screen = world_to_screen(cursor_world, view_rot, eye, bounds);
         let res = s

@@ -65,7 +65,7 @@ Rust core's C ABI, linked as a static library. Requires Xcode + a host app.
    # → target/aarch64-apple-darwin/release/libdwg_thumbnailer.a
    ```
 2. In Xcode, add a **Thumbnail Extension** target to a host app.
-   - Use `macos/Info.plist` (lists the `com.autodesk.dwg` UTI).
+   - Use `macos/Info.plist` (lists the DWG UTI).
    - Add `macos/ThumbnailProvider.swift`.
    - Add a bridging header that `#include`s `macos/dwg_thumbnailer.h`.
    - Link `libdwg_thumbnailer.a` (+ system frameworks it needs).

@@ -49,10 +49,10 @@ pub enum Face {
     },
     /// A face paired with an Asian big font (`chineset.shx`, `hztxt.shx`, …):
     /// double-byte characters come from the big font, everything else from
-    /// `primary` — exactly how a STYLE with a "Big Font" behaves in AutoCAD.
+    /// `primary` — exactly how a STYLE with a "Big Font" behaves.
     WithBig {
         primary: Box<Face>,
-        /// Absolute path of the `AutoCAD-86 bigfont 1.0` file.
+        /// Absolute path of the `bigfont 1.0` container file.
         big: String,
     },
 }

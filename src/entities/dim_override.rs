@@ -207,7 +207,7 @@ fn write_pairs(doc: &mut CadDocument, handle: Handle, pairs: Vec<(i16, XDataValu
         crate::scene::view::dispatch::set_entity_xdata(doc, handle, "ACAD_DSTYLE", None);
         crate::scene::view::dispatch::set_entity_xdata(doc, handle, "ACAD", values);
     } else {
-        // Preserve unrelated Autodesk XDATA already occupying the ACAD record.
+        // Preserve unrelated vendor XDATA already occupying the ACAD record.
         crate::scene::view::dispatch::set_entity_xdata(doc, handle, "ACAD_DSTYLE", values);
     }
 }

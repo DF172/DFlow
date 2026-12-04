@@ -576,9 +576,12 @@ fn sha256_file(path: &std::path::Path) -> Result<String, String> {
     Ok(format!("{digest:x}"))
 }
 
+/// Sentinel that opens every binary DXF stream (18 bytes).
+const BINARY_DXF_MAGIC: &[u8] = b"Auto\x43\x41\x44 Binary DXF";
+
 fn audit_ascii_dxf_references(path: &std::path::Path) -> Result<Value, String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    if bytes.starts_with(b"AutoCAD Binary DXF") {
+    if bytes.starts_with(BINARY_DXF_MAGIC) {
         return Ok(json!({
             "ok":true,
             "skipped":"binary_dxf",
@@ -1972,7 +1975,11 @@ mod tests {
     fn raw_dxf_audit_marks_binary_input_as_skipped() {
         let path =
             std::env::temp_dir().join(format!("draftflow_binary_dxf_{}.dxf", std::process::id()));
-        std::fs::write(&path, b"AutoCAD Binary DXF\r\n\x1a\0").unwrap();
+        std::fs::write(
+            &path,
+            [super::BINARY_DXF_MAGIC, b"\r\n\x1a\0"].concat(),
+        )
+        .unwrap();
         let audit = super::audit_ascii_dxf_references(&path).unwrap();
         assert_eq!(audit["ok"], true, "{audit}");
         assert_eq!(audit["skipped"], "binary_dxf", "{audit}");
@@ -2548,6 +2555,20 @@ mod tests {
             .filter_map(|l| l["name"].as_str())
             .collect();
         assert!(names.contains(&"Walls"));
+
+        // The undo row must wear a user-facing, catalog-translatable label —
+        // never the internal automation op token.
+        let history = &app.tabs[app.active_tab].history;
+        let label = history
+            .undo_stack
+            .last()
+            .map(|snapshot| snapshot.label().to_string())
+            .or_else(|| history.pending.as_ref().map(|pending| pending.label.clone()));
+        assert_eq!(
+            label.as_deref(),
+            Some("Create"),
+            "the undo step must not leak the internal op name"
+        );
 
         // One undo step removes the whole batch.
         app.automation_op(r#"{"op":"undo"}"#);

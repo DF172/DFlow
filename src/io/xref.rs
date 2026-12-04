@@ -1089,7 +1089,7 @@ fn copy_xref_sortents(
 /// names ("{xref_name}|{symbol_name}"). Without this remapping, every
 /// xref entity using ByLayer resolves against the host doc's layer table
 /// — which doesn't know about the xref's layers — and silently falls
-/// back to WHITE / 1 px line weight. AutoCAD's BIND command uses the
+/// back to WHITE / 1 px line weight. The BIND command uses the
 /// same naming scheme.
 /// Returns the number of corrupt entities skipped during the merge.
 fn merge_xref_into_block(

@@ -435,7 +435,7 @@ std::thread::spawn(move || {
 Plugins can execute native CAD commands and manage drawing tables through `HostApi`:
 
 - **Command Execution (`HostApi::execute_command`)**:
-  Executes AutoCAD-compatible commands, scripts, and tokens on the active document tab's command driver (e.g. `LINE 0,0 10,10`, `SETVAR PDMODE 3`, `VSCURRENT FLATSHADED`, `GRID ON`). The host automatically executes any resulting asynchronous headless tasks (such as render mode updates and grid state changes) through the application message loop without freezing the UI.
+  Executes CAD-compatible commands, scripts, and tokens on the active document tab's command driver (e.g. `LINE 0,0 10,10`, `SETVAR PDMODE 3`, `VSCURRENT FLATSHADED`, `GRID ON`). The host automatically executes any resulting asynchronous headless tasks (such as render mode updates and grid state changes) through the application message loop without freezing the UI.
 - **Layer Creation (`HostApi::add_layer`)**:
   Creates a new layer in the document table with optional color, visibility, and line weight settings. Returns `Some(Handle)` on success, or `None` if the layer name already exists or is invalid.
 - **Layer Modification (`HostApi::modify_layer`)**:

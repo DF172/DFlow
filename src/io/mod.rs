@@ -1510,7 +1510,7 @@ fn replace_error_is_file_in_use(error: &std::io::Error) -> bool {
     #[cfg(target_os = "windows")]
     {
         // ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION. ReplaceFileW returns
-        // 32 for the common case where AutoCAD holds the DWG open (#498).
+        // 32 for the common case where another program holds the DWG open (#498).
         windows_replace_error_is_file_in_use(error.raw_os_error())
     }
     #[cfg(not(target_os = "windows"))]
@@ -2441,7 +2441,7 @@ pub fn purge_corrupt_entities(doc: &mut CadDocument) -> usize {
 
 /// draftflowcodec's ViewportStatusFlags::from_bits() maps bit 0 → is_on and bit 15 → locked,
 /// but the real DXF/DWG spec uses bit 15 (0x8000) → viewport on and bit 14 (0x4000) → locked.
-/// Files from AutoCAD and other tools always set bit 15 for active viewports, leaving bit 0
+/// External files always set bit 15 for active viewports, leaving bit 0
 /// clear, so draftflowcodec reads every such viewport as off.  Correct that here after loading.
 fn fix_viewport_status_flags(doc: &mut CadDocument) {
     for entity in doc.entities_mut() {

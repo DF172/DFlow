@@ -206,7 +206,7 @@ fn color_selector_with_indicator<'a>(
     on_select: impl Fn(AcadColor) -> Message + 'a,
     on_toggle: Message,
     on_more: Message,
-    theme: &Theme,
+    _theme: &Theme,
 ) -> Element<'a, Message> {
     let on_dismiss = on_toggle.clone();
 
@@ -235,20 +235,19 @@ fn color_selector_with_indicator<'a>(
         return head.into();
     }
 
-    // The list drops from the field and floats over the rows under it, so it
-    // reads them through a glass pane instead of wearing the old opaque popup
-    // plate. Its `GAP_HAIRLINE` inset is unchanged, and the pane adds no size:
-    // it is the under-layer of a `Stack` whose content fixes the bounds.
+    // The list drops from the field over the rows under it. It is an opaque
+    // card: a translucent glass plate let the form's labels and value fields
+    // show through the list, which made both unreadable. The card also owns a
+    // fixed width so the whole list, including the "Select Color..." row, is
+    // inside its background instead of spilling over the label column.
     let plate = container(color_list(extras, on_select, on_more))
         .padding(tokens::GAP_HAIRLINE)
-        .style(|theme: &Theme| kit::Tier::Flush.style(theme, ""));
-    let popup = kit::glass_pane(plate.into(), theme, false, "");
+        .style(|theme: &Theme| kit::Tier::Card.style(theme, ""));
 
     // `DropDown` keeps the popup outside the surrounding form layout and
     // handles viewport placement, Escape, and outside-click dismissal.
-    // By omitting `.width(...)`, DropDown defaults to the exact pixel width
-    // of the underlay (`head`), matching the value column width and aligning flush.
-    iced_aw::DropDown::new(head, popup, true)
+    iced_aw::DropDown::new(head, plate, true)
+        .width(Length::Fixed(220.0))
         .alignment(iced_aw::drop_down::Alignment::Bottom)
         .offset(2.0)
         .on_dismiss(on_dismiss)

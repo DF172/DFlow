@@ -1360,7 +1360,7 @@ impl DraftFlowCAD {
             .collect();
 
         if push_undo && !dry_run {
-            self.push_undo_snapshot(i, "TEXT REPLACE");
+            self.push_undo_snapshot(i, "Replace");
         }
 
         let mut total_replaced = 0usize;

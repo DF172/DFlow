@@ -260,8 +260,6 @@ impl DraftFlowCAD {
         self.ribbon.set_count_palette(open);
         if open {
             self.dock_open_at_default(id);
-        } else {
-            self.dock_unpeek(id);
         }
     }
 

@@ -7,21 +7,6 @@ use crate::app::{DraftFlowCAD, Message};
 /// so a plain click never moves anything.
 const DOCK_DRAG_THRESHOLD: f32 = 5.0;
 
-/// Resolves once the dock hover delay has passed (a sleeping helper thread).
-fn hover_delay() -> impl std::future::Future<Output = ()> {
-    let rx = {
-        let (tx, rx) = iced::futures::channel::oneshot::channel::<()>();
-        std::thread::spawn(move || {
-            std::thread::sleep(crate::ui::dock::DOCK_HOVER_DELAY);
-            let _ = tx.send(());
-        });
-        rx
-    };
-    async move {
-        let _ = rx.await;
-    }
-}
-
 impl DraftFlowCAD {
     /// Dock chrome interaction (grab / pin / resize / hover / move) applied to
     /// whichever panel the message names.
@@ -29,36 +14,59 @@ impl DraftFlowCAD {
         use crate::app::config::DockSide;
         use crate::ui::dock::{DockDrag, DockMsg, FloatPanel};
         match m {
-            DockMsg::DockGrab(id) => self.dock_begin(DockDrag::moving(id, None), Some(id)),
+            DockMsg::DockGrab(id) => self.dock_begin(DockDrag::moving(id, None)),
             DockMsg::IconPress(id) => {
-                // An icon press shows the icon's group and opens the pallet:
-                // the rail lists closed pallets too, so its entry must both
-                // reveal the group and open the pallet it names.
+                // One shared column per edge. Pressing the icon of the pallet
+                // the edge already shows puts the whole column away; any other
+                // press (including one while it slides out) brings the column
+                // back showing the icon's group and opening its pallet.
+                let shown_here = self
+                    .dock
+                    .location(id)
+                    .is_some_and(|(side, gi)| self.dock.shown(side) == gi);
+                let collapsing_here = self
+                    .dock_collapsing
+                    .is_some_and(|(side, gi)| self.dock.location(id) == Some((side, gi)));
+                if shown_here
+                    && !collapsing_here
+                    && self.dock_panel_visible(id)
+                    && self
+                        .dock
+                        .location(id)
+                        .is_some_and(|(side, _)| self.dock_edge_expanded(side))
+                {
+                    let side = self
+                        .dock
+                        .location(id)
+                        .expect("the visible test above found this location")
+                        .0;
+                    return self.dock_collapse_column(side);
+                }
+                if let Some((side, _)) = self.dock.location(id) {
+                    self.dock_set_column_collapsed(side, false);
+                }
                 if self.dock.show_group_of(id) {
                     self.save_config();
                 }
                 let open = self.dock_set_open(id, true);
-                self.dock_begin(DockDrag::moving(id, None), Some(id));
+                self.dock_begin(DockDrag::moving(id, None));
                 return open;
             }
             DockMsg::GroupGrab(side, gi) => {
                 if let Some(&id) = self.dock.groups(side)[gi].panels.first() {
-                    self.dock_begin(DockDrag::moving(id, Some((side, gi))), Some(id));
+                    self.dock_begin(DockDrag::moving(id, Some((side, gi))));
                 }
             }
-            DockMsg::ResizeGrab(id) => self.dock_begin(DockDrag::Width(id), Some(id)),
-            DockMsg::SplitGrab(side, group, upper, lower) => self.dock_begin(
-                DockDrag::Split {
-                    side,
-                    group,
-                    upper,
-                    lower,
-                },
-                None,
-            ),
+            DockMsg::ResizeGrab(id) => self.dock_begin(DockDrag::Width(id)),
+            DockMsg::SplitGrab(side, group, upper, lower) => self.dock_begin(DockDrag::Split {
+                side,
+                group,
+                upper,
+                lower,
+            }),
             DockMsg::FloatResizeGrab(panel, from_left) => {
                 self.dock.raise_float(panel);
-                self.dock_begin(DockDrag::FloatSize { panel, from_left }, None);
+                self.dock_begin(DockDrag::FloatSize { panel, from_left });
             }
             DockMsg::SplitReset(side, gi) => {
                 self.dock.reset_splits(side, gi);
@@ -140,93 +148,18 @@ impl DraftFlowCAD {
                 self.save_config();
                 return task;
             }
-            DockMsg::AutoCollapseToggle(id) => {
-                // Docked: auto-hide for the whole edge; floating: this pallet.
-                if self.dock.toggle_auto_hide(id) {
-                    self.dock_peek = None;
-                }
-                self.save_config();
-            }
             DockMsg::Close(id) => return self.dock_set_open(id, false),
-            DockMsg::Hover(_)
-            | DockMsg::HoverEnd(_)
-            | DockMsg::HoverExit
-            | DockMsg::HoverStay
-            | DockMsg::HoverSettled(_) => return self.dock_hover(m),
-            DockMsg::DragMove(point) => self.dock_drag_move(point),
-            DockMsg::DragRelease => self.dock_drag_release(),
-        }
-        iced::Task::none()
-    }
-
-    /// Pointer entering / leaving strip icons, edge columns and floating
-    /// frames, and the delayed auto-hide reveal / hide that follows.
-    fn dock_hover(&mut self, m: crate::ui::dock::DockMsg) -> iced::Task<Message> {
-        use crate::ui::dock::{DockMsg, HoverPending};
-        match m {
-            DockMsg::Hover(id) => {
-                self.dock_icon_hover = Some(id);
-                // Only an auto-hiding edge (or floating pallet) reacts to
-                // hover: after a short rest it reveals the hovered pallet's
-                // group. Otherwise groups switch on click. Ignored mid-drag,
-                // when the pointer is over the preview rather than the strip.
-                if self.dock_drag.is_none() && self.dock.auto_hides(id) {
-                    if self.dock_peek == Some(id) {
-                        self.dock_hover_cancel();
-                    } else {
-                        return self.dock_hover_arm(HoverPending::Reveal(id));
-                    }
-                }
-            }
+            // Hover only lights the strip icon; the edge neither reveals nor
+            // collapses on its own (a pallet is opened and collapsed from
+            // its icon, by click).
+            DockMsg::Hover(id) => self.dock_icon_hover = Some(id),
             DockMsg::HoverEnd(id) => {
                 if self.dock_icon_hover == Some(id) {
                     self.dock_icon_hover = None;
                 }
             }
-            DockMsg::HoverExit => {
-                if self.dock_drag.is_none()
-                    && self.dock_peek.is_some_and(|id| self.dock.auto_hides(id))
-                {
-                    return self.dock_hover_arm(HoverPending::Hide);
-                }
-                // Left before a pending reveal ran out: it never happens.
-                self.dock_hover_cancel();
-            }
-            DockMsg::HoverStay => {
-                if self.dock_hover_pending == Some(HoverPending::Hide) {
-                    self.dock_hover_cancel();
-                }
-            }
-            DockMsg::HoverSettled(gen)
-                if gen == self.dock_hover_gen && self.dock_drag.is_none() =>
-            {
-                match self.dock_hover_pending.take() {
-                    Some(HoverPending::Reveal(id)) if self.dock.auto_hides(id) => {
-                        self.dock_reveal(id)
-                    }
-                    Some(HoverPending::Hide)
-                        if self.dock_peek.is_some_and(|id| self.dock.auto_hides(id)) =>
-                    {
-                        // The auto-hide edge collapsed: arm the slide key
-                        // so the next reveal animates in from nothing.
-                        if let Some(id) = self.dock_peek {
-                            if let Some((side, gi)) = self.dock.location(id) {
-                                crate::ui::motion::set(
-                                    crate::ui::motion::indexed_key(
-                                        "dockgrp:",
-                                        side as usize * 8 + gi,
-                                    ),
-                                    0.0,
-                                    0,
-                                );
-                            }
-                        }
-                        self.dock_peek = None;
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
+            DockMsg::DragMove(point) => self.dock_drag_move(point),
+            DockMsg::DragRelease => self.dock_drag_release(),
         }
         iced::Task::none()
     }
@@ -440,13 +373,8 @@ impl DraftFlowCAD {
         }
     }
 
-    /// Start `drag`, peeking `peek` (a pallet being dragged or resized stays
-    /// shown on an auto-hiding edge).
-    fn dock_begin(
-        &mut self,
-        drag: crate::ui::dock::DockDrag,
-        peek: Option<crate::ui::dock::PanelId>,
-    ) {
+    /// Start `drag`.
+    fn dock_begin(&mut self, drag: crate::ui::dock::DockDrag) {
         if let crate::ui::dock::DockDrag::Move { panel, .. } = drag {
             self.dock.raise_float(panel);
         }
@@ -454,36 +382,21 @@ impl DraftFlowCAD {
         self.dock_drag_last = None;
         self.dock_edge_menu = None;
         self.dock_float_menu = None;
-        if peek.is_some() {
-            self.dock_peek = peek;
-        }
     }
 
-    /// Arm a delayed reveal or hide; it applies when its timer reports back
-    /// unless a newer hover superseded it.
-    fn dock_hover_arm(&mut self, target: crate::ui::dock::HoverPending) -> iced::Task<Message> {
-        self.dock_hover_gen = self.dock_hover_gen.wrapping_add(1);
-        self.dock_hover_pending = Some(target);
-        let gen = self.dock_hover_gen;
-        iced::Task::perform(hover_delay(), move |()| {
-            Message::Dock(crate::ui::dock::DockMsg::HoverSettled(gen))
-        })
-    }
-
-    /// Drop any pending delayed reveal / hide.
-    fn dock_hover_cancel(&mut self) {
-        self.dock_hover_gen = self.dock_hover_gen.wrapping_add(1);
-        self.dock_hover_pending = None;
-    }
-
-    /// Bring `id` into view: show its group on its edge and, where it
-    /// auto-hides, keep it revealed until the pointer leaves.
+    /// Bring `id` into view: open the shared column and show its group.
     pub(crate) fn dock_reveal(&mut self, id: crate::ui::dock::PanelId) {
+        // Opening anything brings the shared column back; a reveal that
+        // arrives mid-collapse reverses that slide on the same track.
+        if let Some((side, gi)) = self.dock.location(id) {
+            self.dock_set_column_collapsed(side, false);
+            if self.dock_collapsing == Some((side, gi)) {
+                self.dock_collapsing = None;
+            }
+        }
         self.dock.show_group_of(id);
-        self.dock_peek = Some(id);
-        // Slide the revealed group in over PANEL; the hide paths (auto-hide
-        // collapse, last-pallet close) reset the same key to 0 so each
-        // reveal animates from nothing.
+        // Slide the revealed group in over PANEL; a collapse resets the same
+        // key to 0 so each reveal animates from nothing.
         if let Some((side, gi)) = self.dock.location(id) {
             crate::ui::motion::set(
                 crate::ui::motion::indexed_key("dockgrp:", side as usize * 8 + gi),
@@ -494,6 +407,66 @@ impl DraftFlowCAD {
         // The rows arrive behind the group, on the same budget. One track per
         // entrance slot, never per row, however long the panel's list is.
         crate::ui::motion::replay_entrance(crate::ui::dock::entrance_keys(id));
+    }
+
+    /// Put `side`'s shared column away with the same slide it reveals with.
+    /// The column's collapsed flag flips only after the track lands (see
+    /// [`Self::settle_dock_collapse`]), so the edge shrinks over PANEL
+    /// instead of disappearing in one frame. The pallets stay open: the
+    /// column is hidden, not emptied, and its rail icon brings it back.
+    fn dock_collapse_column(
+        &mut self,
+        side: crate::app::config::DockSide,
+    ) -> iced::Task<Message> {
+        let Some(gi) = self.dock_shown_group(side) else {
+            return iced::Task::none();
+        };
+        let key = crate::ui::motion::indexed_key("dockgrp:", side as usize * 8 + gi);
+        crate::ui::motion::set(key, 0.0, crate::ui::motion::PANEL);
+        if crate::ui::motion::running(key) {
+            self.dock_collapsing = Some((side, gi));
+            return iced::Task::none();
+        }
+        self.dock_set_column_collapsed(side, true);
+        iced::Task::none()
+    }
+
+    /// Finish a rail-triggered collapse once its slide has landed. Called
+    /// from the motion frame, which is the only message guaranteed to arrive
+    /// while the track is running.
+    pub(crate) fn settle_dock_collapse(&mut self) {
+        let Some((side, gi)) = self.dock_collapsing else {
+            return;
+        };
+        let key = crate::ui::motion::indexed_key("dockgrp:", side as usize * 8 + gi);
+        if crate::ui::motion::running(key) {
+            return;
+        }
+        self.dock_collapsing = None;
+        // A switch to another group mid-slide reverses the collapse instead
+        // of landing it; only the group that slid out may put the column away.
+        if self.dock_shown_group(side) == Some(gi) {
+            self.dock_set_column_collapsed(side, true);
+        }
+    }
+
+    /// Whether `side`'s shared column is put away from its rail.
+    pub(crate) fn dock_column_collapsed(&self, side: crate::app::config::DockSide) -> bool {
+        match side {
+            crate::app::config::DockSide::Left => self.dock_collapsed.0,
+            crate::app::config::DockSide::Right => self.dock_collapsed.1,
+        }
+    }
+
+    fn dock_set_column_collapsed(
+        &mut self,
+        side: crate::app::config::DockSide,
+        collapsed: bool,
+    ) {
+        match side {
+            crate::app::config::DockSide::Left => self.dock_collapsed.0 = collapsed,
+            crate::app::config::DockSide::Right => self.dock_collapsed.1 = collapsed,
+        }
     }
 
     /// Open or close pallet `id`, running its usual open path (refreshes,
@@ -571,7 +544,6 @@ impl DraftFlowCAD {
                 self.save_config();
             }
         }
-        self.dock_unpeek(id);
         // A closed pallet cannot stay held by the pointer.
         let held = match self.dock_drag {
             Some(DockDrag::Move { panel, .. } | DockDrag::Width(panel)) => panel == id,
@@ -621,13 +593,6 @@ impl DraftFlowCAD {
         }
         self.dock.raise_float(PanelId::Layers);
         self.dock_reveal(PanelId::Layers);
-    }
-
-    /// Stop revealing `id` (it closed).
-    pub(crate) fn dock_unpeek(&mut self, id: crate::ui::dock::PanelId) {
-        if self.dock_peek == Some(id) {
-            self.dock_peek = None;
-        }
     }
 
     /// Whether `id` is currently rendered (not closed, not on the start screen /
@@ -706,16 +671,11 @@ impl DraftFlowCAD {
         }
     }
 
-    /// Whether `side` draws its shown group beside the icon strip: always,
-    /// unless the edge auto-hides and none of the group's icons is hovered.
+    /// Whether `side` draws its shared column beside the icon strip. The
+    /// column never collapses on its own: a click on the shown icon puts the
+    /// whole column away, and a click on any icon brings it back.
     pub(crate) fn dock_edge_expanded(&self, side: crate::app::config::DockSide) -> bool {
-        let Some(gi) = self.dock_shown_group(side) else {
-            return false;
-        };
-        !self.dock.edge_auto_hide(side)
-            || self
-                .dock_peek
-                .is_some_and(|e| self.dock_group_visible(side, gi).contains(&e))
+        !self.dock_column_collapsed(side) && self.dock_shown_group(side).is_some()
     }
 
     /// On-screen width of group `gi` on `side`.

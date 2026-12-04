@@ -131,8 +131,8 @@ pub fn ui_name_or_class(e: &EntityType) -> String {
     ui_name(e).to_string()
 }
 
-/// Canonical DXF entity type record name (uppercase), as used by AutoCAD's
-/// command-line LIST output and the DXF file format. Variants without a
+/// Canonical DXF entity type record name (uppercase), as used by the DXF
+/// file format and by audit output. Variants without a
 /// well-defined DXF name fall back to "ENTITY".
 pub fn dxf_name(e: &EntityType) -> &'static str {
     match e {

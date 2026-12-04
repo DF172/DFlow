@@ -62,7 +62,7 @@ fn bump_generation() {
 }
 
 /// TEXTFILL system variable — `true` fills TrueType glyphs (default), `false`
-/// draws them hollow (outline only). Global, like the AutoCAD system variable.
+/// draws them hollow (outline only). Global, like the corresponding system variable.
 static TEXTFILL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub fn textfill() -> bool {

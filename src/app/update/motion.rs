@@ -75,31 +75,6 @@ impl DraftFlowCAD {
             motion::chase(motion::AUTOCOMPLETE_SEL, cursor as f32, motion::HOVER);
         }
 
-        // Item 35 (C, 2026-11-20 ruling): the canvas scrim under the
-        // right-click menu. The edge is detected here, on the update side,
-        // because a track started while view paints never receives a frame
-        // (this module's header). Reading `open_at` directly covers every
-        // open/close path — including the call sites that assign
-        // `open_at = None` without going through `SelectionMenu::close`.
-        // Open: anchor at 0 first, then rise, so the very first opening
-        // animates instead of stepping (a fresh `set` with no prior track
-        // would start at its target). Close: ease back to 0; once settled,
-        // the view pushes no scrim, so no backdrop reader and no blur pass.
-        let menu_open = self
-            .tabs
-            .get(self.active_tab)
-            .map(|tab| tab.scene.selection.borrow().menu.open_at.is_some())
-            .unwrap_or(false);
-        if menu_open != self.menu_scrim_open {
-            self.menu_scrim_open = menu_open;
-            if menu_open {
-                motion::set(motion::MENU_SCRIM, 0.0, 0);
-                motion::set(motion::MENU_SCRIM, 1.0, motion::MENU_SCRIM_IN_MS);
-            } else {
-                motion::set(motion::MENU_SCRIM, 0.0, motion::MENU_SCRIM_OUT_MS);
-            }
-        }
-
         // Empty states rise on the edge only: a table that was never empty
         // must not fade on boot, and one that empties again replays the 120 ms
         // entrance. The three surfaces read the same fields their paint does.

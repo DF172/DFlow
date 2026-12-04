@@ -16,7 +16,6 @@ pub mod quick_print;
 mod sheetset;
 mod tile_horiz;
 mod tile_vert;
-mod tool_palettes;
 pub mod ucs_cmd;
 mod ucs_icon;
 pub mod view_cmd;
@@ -121,7 +120,6 @@ impl CadModule for ViewModule {
                 RibbonGroup {
                     title: "Palettes",
                     tools: vec![
-                        RibbonItem::LargeTool(tool_palettes::tool()),
                         RibbonItem::LargeTool(properties_palette::tool()),
                         RibbonItem::LargeTool(count_palette::tool()),
                         RibbonItem::LargeTool(graphic_attributes_palette::tool()),

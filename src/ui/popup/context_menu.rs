@@ -108,6 +108,8 @@ pub enum MenuAction {
     DrawOrderPickRef(bool),
     ConstraintDelete(ConstraintId),
     Grip(GripMenuCmd),
+    /// Toggle the display lock of the paper-space viewport under the menu.
+    ToggleViewportLock,
     /// Expand / collapse an accordion submenu (never "picked" as a command).
     ToggleSubmenu(SubmenuId),
 }
@@ -365,6 +367,15 @@ pub struct GripMenuContext {
     pub moved: bool,
 }
 
+/// State of the paper-space viewport the idle menu was opened over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PaperViewportMenu {
+    /// The viewport is currently entered (model space inside it).
+    pub active: bool,
+    /// Its display is locked.
+    pub locked: bool,
+}
+
 /// Inputs the builder needs, gathered by `DraftFlowCAD::context_menu_context`.
 #[derive(Clone, Debug)]
 pub enum MenuContext {
@@ -387,6 +398,13 @@ pub enum MenuContext {
         undo_label: Option<String>,
         redo_label: Option<String>,
         props_open: bool,
+        /// Set when the right-click landed on a paper-space viewport.
+        paper_viewport: Option<PaperViewportMenu>,
+        /// A transient navigation mode (PAN / 3DORBIT / ZOOM Dynamic) is
+        /// active without a command; the menu offers its way out.
+        nav_mode: bool,
+        /// A sketch session is open (FINISHSKETCH closes it).
+        sketch_active: bool,
     },
     /// A grip is hot / being dragged.
     Grip(GripMenuContext),
@@ -409,17 +427,26 @@ pub fn build_context_menu(ctx: &MenuContext, open_submenu: Option<SubmenuId>) ->
             undo_label,
             redo_label,
             props_open,
-        } => idle_rows(
-            *has_selection,
-            *selected_constraint,
-            *isolation_active,
-            recent_cmds,
-            *clipboard_nonempty,
-            undo_label.as_deref(),
-            redo_label.as_deref(),
-            *props_open,
-            open_submenu,
-        ),
+            paper_viewport,
+            nav_mode,
+            sketch_active,
+        } => {
+            let mut rows = paper_viewport_rows(paper_viewport.as_ref());
+            rows.extend(idle_rows(
+                *has_selection,
+                *selected_constraint,
+                *isolation_active,
+                recent_cmds,
+                *clipboard_nonempty,
+                undo_label.as_deref(),
+                redo_label.as_deref(),
+                *props_open,
+                *nav_mode,
+                *sketch_active,
+                open_submenu,
+            ));
+            rows
+        }
         MenuContext::Grip(grip) => grip_rows(grip),
     };
     let mut menu = ContextMenu {
@@ -572,6 +599,31 @@ fn navigation_rows(transparent: bool) -> Vec<MenuRow> {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Rows shown above the idle menu when the right-click landed on a paper
+/// space viewport: enter/leave model space through it and toggle its display
+/// lock. Everything else keeps the normal idle rows below.
+fn paper_viewport_rows(vp: Option<&PaperViewportMenu>) -> Vec<MenuRow> {
+    let Some(vp) = vp else {
+        return Vec::new();
+    };
+    let (label, command) = if vp.active {
+        ("Paper Space", "PSPACE")
+    } else {
+        ("Model Space", "MSPACE")
+    };
+    vec![
+        MenuRow::Item(
+            MenuItem::new(t!(label).into_owned(), MenuAction::Command(command.to_string()))
+                .command_icon(command),
+        ),
+        MenuRow::Item(
+            MenuItem::new(t!("Lock").into_owned(), MenuAction::ToggleViewportLock)
+                .checked(vp.locked),
+        ),
+        MenuRow::Separator,
+    ]
+}
+
 fn idle_rows(
     has_selection: bool,
     selected_constraint: Option<ConstraintId>,
@@ -581,12 +633,34 @@ fn idle_rows(
     undo_label: Option<&str>,
     redo_label: Option<&str>,
     props_open: bool,
+    nav_mode: bool,
+    sketch_active: bool,
     open_submenu: Option<SubmenuId>,
 ) -> Vec<MenuRow> {
     let cmd = |label: String, name: &str| {
         MenuItem::new(label, MenuAction::Command(name.to_string())).command_icon(name)
     };
     let mut rows = Vec::new();
+
+    // ── Active transient modes ─────────────────────────────────────────
+    // PAN / 3DORBIT / ZOOM Dynamic run without a command, so the command
+    // menu never appears; without these rows Esc would be the only way out.
+    // A sketch session likewise closes itself only through FINISHSKETCH.
+    // `Cancel` is the same escape path the key uses, and the hint says so.
+    if nav_mode {
+        rows.push(MenuRow::Item(
+            MenuItem::new(t!("Exit").into_owned(), MenuAction::Cancel).hint("Esc"),
+        ));
+    }
+    if sketch_active {
+        rows.push(MenuRow::Item(cmd(
+            t!("Finish").into_owned(),
+            "FINISHSKETCH",
+        )));
+    }
+    if nav_mode || sketch_active {
+        rows.push(MenuRow::Separator);
+    }
 
     // ── Repeat / Recent Input ──────────────────────────────────────────
     if let Some(last) = recent_cmds.first() {
@@ -715,14 +789,12 @@ fn idle_rows(
 
     // ── Navigation ─────────────────────────────────────────────────────
     rows.extend(navigation_rows(false));
-    // The edit menu is long already; Zoom Extents stays on the idle menu
-    // (and on the middle button's double-click), as in commercial solutions.
-    if !has_selection {
-        rows.push(MenuRow::Item(cmd(
-            t!("Zoom Extents").into_owned(),
-            "ZOOM EXTENTS",
-        )));
-    }
+    // Zoom Extents stays on the idle menu regardless of selection: reaching
+    // for it with objects selected is just as common.
+    rows.push(MenuRow::Item(cmd(
+        t!("Zoom Extents").into_owned(),
+        "ZOOM EXTENTS",
+    )));
     rows.push(MenuRow::Separator);
 
     // ── Selection tools ────────────────────────────────────────────────
@@ -740,12 +812,12 @@ fn idle_rows(
             MenuAction::DeselectAll,
         )));
     }
-    if !has_selection {
-        rows.push(MenuRow::Item(cmd(
-            t!("Select All").into_owned(),
-            "SELECTALL",
-        )));
-    }
+    // Select All stays visible with a selection too — adding the rest of the
+    // drawing to the current set is a normal next step.
+    rows.push(MenuRow::Item(cmd(
+        t!("Select All").into_owned(),
+        "SELECTALL",
+    )));
     rows.push(MenuRow::Item(MenuItem::new(
         t!("Quick Select...").into_owned(),
         MenuAction::QuickSelect,
@@ -1005,7 +1077,57 @@ mod tests {
             undo_label: Some("LINE".into()),
             redo_label: None,
             props_open: false,
+            paper_viewport: None,
+            nav_mode: false,
+            sketch_active: false,
         }
+    }
+
+    #[test]
+    fn idle_menu_offers_exits_for_transient_modes() {
+        let mut ctx = idle_ctx(false);
+        if let MenuContext::Idle { nav_mode, .. } = &mut ctx {
+            *nav_mode = true;
+        }
+        let menu = build_context_menu(&ctx, None);
+        let exit = item_at(&menu, 0);
+        assert_eq!(exit.label, crate::t!("Exit").into_owned());
+        assert_eq!(exit.action, MenuAction::Cancel);
+        assert_eq!(exit.hint.as_deref(), Some("Esc"));
+
+        let mut ctx = idle_ctx(false);
+        if let MenuContext::Idle { sketch_active, .. } = &mut ctx {
+            *sketch_active = true;
+        }
+        let menu = build_context_menu(&ctx, None);
+        let finish = item_at(&menu, 0);
+        assert_eq!(finish.label, crate::t!("Finish").into_owned());
+        assert_eq!(finish.action, MenuAction::Command("FINISHSKETCH".into()));
+
+        // Without a transient mode the idle menu starts with the repeat row.
+        let idle = build_context_menu(&idle_ctx(false), None);
+        assert_ne!(item_at(&idle, 0).action, MenuAction::Cancel);
+    }
+
+    #[test]
+    fn paper_viewport_menu_leads_with_activate_and_lock() {
+        let mut ctx = idle_ctx(false);
+        if let MenuContext::Idle { paper_viewport, .. } = &mut ctx {
+            *paper_viewport = Some(PaperViewportMenu {
+                active: false,
+                locked: true,
+            });
+        }
+        let menu = build_context_menu(&ctx, None);
+        assert_eq!(
+            item_at(&menu, 0).action,
+            MenuAction::Command("MSPACE".into())
+        );
+        let lock = item_at(&menu, 1);
+        assert_eq!(lock.action, MenuAction::ToggleViewportLock);
+        assert!(lock.checked);
+        // The standard idle rows follow below the viewport section.
+        assert!(menu.rows.len() > 4);
     }
 
     #[test]

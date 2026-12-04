@@ -40,7 +40,7 @@
             <key>LSItemContentTypes</key>
             <array>
                 <string>com.autodesk.dwg</string>
-                <!-- AutoCAD exports its own DWG UTI; when it is installed,
+                <!-- Other editors export their own DWG UTI; when such an editor is installed,
                      .dwg files bind to this identifier instead, so claim it
                      too or DraftFlow never appears under "Open with". -->
                 <string>com.autodesk.autocad.dwg</string>

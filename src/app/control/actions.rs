@@ -289,7 +289,7 @@ impl DraftFlowCAD {
         let lock_layer = req["lock_layer"].as_bool().unwrap_or(false);
 
         if req["linked"].as_bool().unwrap_or(false) {
-            self.push_undo_snapshot(i, "IMAGEATTACH");
+            self.push_undo_snapshot(i, "Attach");
             let handle = {
                 let document = &mut self.tabs[i].scene.document;
                 let definition_handle = document.allocate_handle();
@@ -350,7 +350,7 @@ impl DraftFlowCAD {
             return Ok(Task::none());
         }
 
-        self.push_undo_snapshot(i, "IMAGEEMBED");
+        self.push_undo_snapshot(i, "Insert");
         let handle = crate::io::ole_embed::add_embedded_image(
             &mut self.tabs[i].scene.document,
             &image,

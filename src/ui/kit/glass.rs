@@ -401,43 +401,6 @@ where
     Stack::new().push_under(glass).push(content).into()
 }
 
-/// Item 35 (C, 2026-11-20 chairman ruling): the canvas scrim under the
-/// right-click menu. The menu itself stays an opaque `popup_plate`; this is
-/// the softening layer beneath it — a full-canvas glass plate whose tint is
-/// the ruled scrim peak, with no rim, no specular and no corner, so it reads
-/// as a blur wash rather than a pane. `track` drives the material's fade
-/// (the tint alpha is scaled by the track value), and the plate is a live
-/// backdrop reader: any frame that paints it opens the blur channel.
-///
-/// Click-transparent by construction: `GlassPlate` implements no
-/// `mouse_interaction`, so the vendor `Program` default
-/// (`mouse::Interaction::default()` = None) applies and every click falls
-/// through to the canvas and the menu above. The caller must stop painting
-/// it once the track settles — a fade-0 plate is invisible but still a
-/// reader, and would keep the blur pass open for nothing.
-pub fn scrim_pane<'a, Message>(track: &'static str) -> Element<'a, Message>
-where
-    Message: 'a,
-{
-    let plate = GlassPlate {
-        tint: Color {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: crate::ui::motion::MENU_SCRIM_PEAK,
-        },
-        rim: Color::TRANSPARENT,
-        hi_top: Color::TRANSPARENT,
-        hi_bottom: Color::TRANSPARENT,
-        radius: 0.0,
-        fade: crate::ui::motion::value_or(track, 0.0),
-    };
-    Shader::new(plate)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -637,69 +600,6 @@ mod tests {
                 "{path} lost its glass carrier: its popups no longer blur the background"
             );
         }
-    }
-
-    /// Item 35 (C, 2026-11-20 chairman ruling): the menu scrim is a real
-    /// backdrop reader — it opens the blur channel, not a flat black sheet
-    /// pretending to be one. Its peak and both durations sit inside the ruled
-    /// windows, and it cannot eat clicks: `GlassPlate` implements no
-    /// `mouse_interaction`, so the vendor `Program` default
-    /// (`mouse::Interaction::default()` = None) lets every click fall through
-    /// to the canvas beneath and the menu above.
-    #[test]
-    fn a_menu_scrim_is_a_click_transparent_backdrop_reader() {
-        let peak = crate::ui::motion::MENU_SCRIM_PEAK;
-        assert!(
-            (0.6..=0.85).contains(&peak),
-            "scrim peak {peak} is outside the ruled 0.6–0.85 window"
-        );
-        assert!(
-            (120..=160).contains(&crate::ui::motion::MENU_SCRIM_IN_MS),
-            "scrim entrance is outside the ruled 120–160 ms window"
-        );
-        assert!(
-            (120..=160).contains(&crate::ui::motion::MENU_SCRIM_OUT_MS),
-            "scrim exit is outside the ruled 120–160 ms window"
-        );
-
-        let pane = GlassPane {
-            bounds: Rectangle {
-                x: 0.0,
-                y: 0.0,
-                width: 800.0,
-                height: 600.0,
-            },
-            tint: Color {
-                r: 0.0,
-                g: 0.0,
-                b: 0.0,
-                a: peak,
-            },
-            rim: Color::TRANSPARENT,
-            hi_top: Color::TRANSPARENT,
-            hi_bottom: Color::TRANSPARENT,
-            radius: 0.0,
-            fade: 1.0,
-        };
-        assert!(
-            shader::Primitive::reads_backdrop(&pane),
-            "the scrim stopped reading the backdrop: the menu would lose its blur"
-        );
-
-        // No mouse_interaction override in the glass production half, and the
-        // vendor trait still defaults to Interaction::default() (None): the
-        // scrim is paint, never an input surface.
-        let src = include_str!("glass.rs");
-        let prod = src.split("\n#[cfg(test)]").next().unwrap_or(src);
-        assert!(
-            !prod.contains("fn mouse_interaction"),
-            "a glass plate started capturing clicks: the scrim would eat the canvas"
-        );
-        let program = include_str!("../../../vendor/iced/widget/src/shader/program.rs");
-        assert!(
-            program.contains("mouse::Interaction::default()"),
-            "the vendor Program default changed: re-verify the scrim's click transparency"
-        );
     }
 
     /// The fill is the legibility control, not a decoration: whatever the

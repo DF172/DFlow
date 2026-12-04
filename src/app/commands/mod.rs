@@ -934,8 +934,6 @@ inventory::submit!(crate::command::CommandRegistration {
         "STYLE",
         "STYLESMANAGER",
         "TABLESTYLE",
-        "TOOLPALETTES",
-        "TP",
         "TS",
         "U",
         "UCS",

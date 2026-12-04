@@ -21,7 +21,7 @@ pub struct Canvas {
 impl Canvas {
     pub fn new(w: usize, h: usize) -> Self {
         // White background — OLE presentations are recorded against a white
-        // page, and AutoCAD draws OLE frames on white as well.
+        // page, and OLE frames are drawn on white as well.
         Canvas {
             w,
             h,

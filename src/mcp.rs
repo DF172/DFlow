@@ -34,7 +34,7 @@ const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
 /// Re-pinned for the DraftFlow rebrand: the tool descriptions and the bridge
 /// name are the only things that moved, no schema shape changed.
 #[cfg(test)]
-const TOOL_SCHEMA_DIGEST: &str = "43f2bec189009f122d292c5991be88374224311b65a4f3ecb495186e164c605b";
+const TOOL_SCHEMA_DIGEST: &str = "4d2ca39df2e9c5be9e0fb4daae5bcfb9eb3ac263e7dfdecb91bfb4b8053156e3";
 const MAX_REQUEST: usize = 1_048_576;
 const MAX_RESPONSE: u64 = 16 * 1024 * 1024;
 const CACHE_TTL_MS: u64 = 3_600_000;

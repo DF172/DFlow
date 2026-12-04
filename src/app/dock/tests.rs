@@ -9,14 +9,100 @@ fn fresh() -> DraftFlowCAD {
 }
 
 #[test]
-fn blockpalette_pin_toggles_autocollapse_and_close_hides() {
+fn dock_icon_press_on_the_shown_pallet_collapses_the_whole_column() {
+    use crate::app::config::DockSide;
+    use crate::ui::dock::{DockMsg, PanelId};
+    let _g = crate::ui::motion::test_gate_lock();
+    crate::ui::motion::set_enabled(true);
+    let mut app = dock_app();
+    // Properties is its group's only pallet and that group is the one shown.
+    assert!(app.dock_edge_expanded(DockSide::Left));
+    assert_eq!(app.dock_shown_group(DockSide::Left), Some(0));
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Properties));
+    let _ = app.on_dock(DockMsg::DragRelease);
+    // The collapse is deferred until the slide lands, so the column keeps
+    // painting while the edge shrinks.
+    assert!(
+        app.dock_edge_expanded(DockSide::Left),
+        "the column must stay painted while it slides out"
+    );
+    assert!(
+        app.dock_collapsing.is_some(),
+        "the rail press must arm the column collapse"
+    );
+    assert!(
+        app.dock_drag.is_none(),
+        "a collapsing press must not start a drag"
+    );
+    // Pressing again mid-slide reverses it: the collapse is cancelled.
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Properties));
+    let _ = app.on_dock(DockMsg::DragRelease);
+    assert!(app.dock_collapsing.is_none(), "reopening cancels the collapse");
+    assert!(app.dock_edge_expanded(DockSide::Left));
+    // Collapse again, then land the track the way the motion frame would.
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Properties));
+    assert!(app.dock_collapsing.is_some());
+    crate::ui::motion::set_enabled(false);
+    let _ = app.update(Message::MotionTick(iced::time::Instant::now()));
+    assert!(
+        !app.dock_edge_expanded(DockSide::Left),
+        "landing the slide hides the shared column"
+    );
+    assert!(app.dock_collapsing.is_none());
+    assert!(
+        app.dock_panel_visible(PanelId::Properties),
+        "the pallet stays open behind the hidden column"
+    );
+    assert_eq!(
+        app.dock_column_width(DockSide::Left),
+        0.0,
+        "the collapsed edge gives its width back to the canvas"
+    );
+    // Pressing the icon again brings the column back.
+    crate::ui::motion::set_enabled(true);
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Properties));
+    let _ = app.on_dock(DockMsg::DragRelease);
+    assert!(app.dock_edge_expanded(DockSide::Left));
+}
+
+#[test]
+fn collapsing_a_group_never_pops_out_another_groups_pallets() {
+    use crate::app::config::DockSide;
+    use crate::ui::dock::{DockGroup, DockMsg, PanelId};
+    let _g = crate::ui::motion::test_gate_lock();
+    crate::ui::motion::set_enabled(true);
+    let mut app = dock_app();
+    app.show_browser = true;
+    app.dock.right.push(DockGroup::single(PanelId::Browser));
+    // Show the second group on the right edge.
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Browser));
+    let _ = app.on_dock(DockMsg::DragRelease);
+    assert_eq!(app.dock.shown(DockSide::Right), 1);
+    assert!(app.dock_edge_expanded(DockSide::Right));
+    // Collapsing it puts the whole shared column away. The first group is
+    // still open, but it must not slide out in its place.
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::Browser));
+    assert!(app.dock_panel_visible(PanelId::BlockPalette));
+    crate::ui::motion::set_enabled(false);
+    let _ = app.update(Message::MotionTick(iced::time::Instant::now()));
+    assert!(
+        !app.dock_edge_expanded(DockSide::Right),
+        "the shared column is collapsed"
+    );
+    assert_eq!(app.dock_column_width(DockSide::Right), 0.0);
+    // Clicking the first group's icon expands the same column on that group.
+    crate::ui::motion::set_enabled(true);
+    let _ = app.on_dock(DockMsg::IconPress(PanelId::BlockPalette));
+    let _ = app.on_dock(DockMsg::DragRelease);
+    assert!(app.dock_edge_expanded(DockSide::Right));
+    assert_eq!(app.dock.shown(DockSide::Right), 0);
+}
+
+#[test]
+fn blockpalette_close_hides_it() {
     let mut app = fresh();
     app.show_block_palette = true;
     let id = crate::ui::dock::PanelId::BlockPalette;
-    let _ = app.on_dock(crate::ui::dock::DockMsg::AutoCollapseToggle(id));
-    assert!(app.dock.auto_hides(id), "pin enables auto-hide");
-    let _ = app.on_dock(crate::ui::dock::DockMsg::AutoCollapseToggle(id));
-    assert!(!app.dock.auto_hides(id), "second pin disables auto-hide");
     let _ = app.on_dock(crate::ui::dock::DockMsg::Close(id));
     assert!(!app.show_block_palette, "close dismisses the sidebar");
 }
@@ -359,37 +445,18 @@ fn dock_splitter_drag_changes_pallet_heights() {
 }
 
 #[test]
-fn dock_hover_reveals_groups_only_on_an_auto_hiding_edge() {
+fn hovering_a_strip_icon_never_opens_or_closes_the_edge() {
     use crate::app::config::DockSide;
     use crate::ui::dock::{DockGroup, DockMsg, PanelId};
     let mut app = dock_app();
     app.show_browser = true;
     app.dock.left.push(DockGroup::single(PanelId::Browser));
-    // The pin on any docked pallet turns auto-hide on for its edge.
-    let _ = app.on_dock(DockMsg::AutoCollapseToggle(PanelId::Properties));
-    assert!(app.dock.edge_auto_hide(DockSide::Left));
-    assert!(!app.dock.edge_auto_hide(DockSide::Right));
-    assert!(!app.dock_edge_expanded(DockSide::Left));
-    // Hovering an icon flies its group out.
+    // Hovering only highlights the icon: the edge keeps showing its group
+    // until an icon is clicked.
     let _ = app.on_dock(DockMsg::Hover(PanelId::Browser));
-    // ...but only once the pointer rests: the reveal waits for the delay.
-    assert!(!app.dock_edge_expanded(DockSide::Left));
-    let _ = app.on_dock(DockMsg::HoverSettled(app.dock_hover_gen));
+    assert_eq!(app.dock_shown_group(DockSide::Left), Some(0));
     assert!(app.dock_edge_expanded(DockSide::Left));
-    assert_eq!(app.dock_shown_group(DockSide::Left), Some(1));
-    // Leaving and coming back within the delay keeps it open.
-    let _ = app.on_dock(DockMsg::HoverExit);
-    let stale = app.dock_hover_gen;
-    let _ = app.on_dock(DockMsg::HoverStay);
-    let _ = app.on_dock(DockMsg::HoverSettled(stale));
-    assert!(app.dock_edge_expanded(DockSide::Left));
-    let _ = app.on_dock(DockMsg::HoverExit);
-    let _ = app.on_dock(DockMsg::HoverSettled(app.dock_hover_gen));
-    assert!(!app.dock_edge_expanded(DockSide::Left));
-    // Without auto-hide, hovering does not switch groups (clicks do).
-    let _ = app.on_dock(DockMsg::AutoCollapseToggle(PanelId::Properties));
-    let _ = app.on_dock(DockMsg::Hover(PanelId::Properties));
-    assert_eq!(app.dock_shown_group(DockSide::Left), Some(1));
+    let _ = app.on_dock(DockMsg::HoverEnd(PanelId::Browser));
     assert!(app.dock_edge_expanded(DockSide::Left));
 }
 
@@ -579,51 +646,6 @@ fn docked_title_bar_double_click_floats_the_pallet_in_the_real_view() {
         assert!(
             app.dock.float_rect(PanelId::BlockPalette).is_some(),
             "a double-click on a docked title bar floats the pallet"
-        );
-    });
-}
-
-#[test]
-fn hovering_a_strip_icon_reveals_an_auto_hiding_edge_in_the_real_view() {
-    // Building the real view is deeper than a default test thread's stack.
-    with_stack(|| {
-        use crate::app::config::DockSide;
-        use crate::ui::dock::{DockMsg, PanelId, STRIP_CELL_H, STRIP_PAD};
-        let mut app = dock_app();
-        // Mirror the layout onto the left so the block palette's title marks
-        // where the workspace starts, then auto-hide the right edge.
-        let title = find_in_view(&app, "Blocks");
-        let _ = app.on_dock(DockMsg::AutoCollapseToggle(PanelId::BlockPalette));
-        assert!(!app.dock_edge_expanded(DockSide::Right));
-        // The title bar text sits ~13 px below the workspace top; the strip's
-        // first icon is centred STRIP_PAD + half a cell below it. The DraftFlow
-        // sheet floats the edge stacks off the frame (the workspace row in
-        // `app::view` carries that padding), so both axes take the inset.
-        let (inset_x, inset_y) =
-            if crate::ui::style::draftflow_theme::draftflow_colors(&app.active_theme).is_some() {
-                (
-                    crate::ui::style::tokens::GAP_SECTION,
-                    crate::ui::style::tokens::GAP_CONTROL,
-                )
-            } else {
-                (0.0, 0.0)
-            };
-        let workspace_top = title.y - 13.0;
-        let icon = iced::Point::new(
-            VIEW_SIZE.width - inset_x - crate::ui::dock::DOCK_STRIP_W / 2.0,
-            workspace_top + inset_y + STRIP_PAD + STRIP_CELL_H / 2.0,
-        );
-        drive_view(
-            &mut app,
-            icon,
-            &[iced::Event::Mouse(iced::mouse::Event::CursorMoved {
-                position: icon,
-            })],
-        );
-        let _ = app.on_dock(DockMsg::HoverSettled(app.dock_hover_gen));
-        assert!(
-            app.dock_edge_expanded(DockSide::Right),
-            "hovering the icon reveals the auto-hiding edge"
         );
     });
 }

@@ -25,8 +25,11 @@ test: preflight
 
 # Run the real app with fast-release — the everyday "does it look right" loop.
 # Always preflights the tool chain, keeps backtraces on, and tees the full log to D:\Temp.
+# Jobs stay at 1 for the same reason as `check`/`test`: the 16 GB box otherwise
+# runs the main crate's rustc out of commit (allocation failure, 0xc0000409).
+# rust-analyzer competes for the same budget — the build is most reliable with it closed.
 run: preflight
-    D:\app\Git\bin\bash.exe -c 'RUSTC_WRAPPER= RUST_BACKTRACE=1 RUST_LOG=${RUST_LOG:-info} cargo run --profile fast-release 2>&1 | tee /d/Temp/draftflow-run.log; exit ${PIPESTATUS[0]}'
+    D:\app\Git\bin\bash.exe -c 'RUSTC_WRAPPER= CARGO_BUILD_JOBS=1 RUST_BACKTRACE=1 RUST_LOG=${RUST_LOG:-info} cargo run --profile fast-release 2>&1 | tee /d/Temp/draftflow-run.log; exit ${PIPESTATUS[0]}'
 
 # Shipping build: fat LTO, single codegen unit, stripped.
 # sccache is bypassed on purpose: its rustc spawn exceeds the Windows
@@ -38,7 +41,7 @@ run: preflight
 ship: preflight
     D:\app\Git\bin\bash.exe -c "RUSTC_WRAPPER= CARGO_BUILD_JOBS=1 cargo build --release"
     Write-Host ""
-    Write-Host "exe: D:\cargo-target\x86_64-pc-windows-msvc\release\DraftFlowCAD.exe"
+    Write-Host "exe: D:\cargo-target\release\DraftFlowCAD.exe"
 
 # Delete incremental leftovers older than seven days (cargo-sweep).
 sweep:

@@ -41,7 +41,7 @@ fn plot_lineweight_options() -> Vec<PlotLineweightItem> {
     options
 }
 
-/// Layer names bucketed by ACI (AutoCAD Color Index), index = ACI.
+/// Layer names bucketed by ACI (index color), index = ACI.
 ///
 /// Pure function of `document.layers`: one entry per layer whose color is
 /// `Color::Index(aci)` with `1 <= aci < 256`, each bucket sorted

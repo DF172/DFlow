@@ -416,20 +416,6 @@ impl DraftFlowCAD {
         ))
     }
 
-    /// Item 35 (C, 2026-11-20 ruling): the canvas scrim under the right-click
-    /// menu. A full-canvas glass plate whose tint is the scrim peak; the
-    /// MENU_SCRIM track drives its fade, so the blur channel opens only while
-    /// the scrim is actually on screen. At 0 this returns `None` — no reader,
-    /// no blur pass (the vendor renderer's zero-reader invariant). The track
-    /// is edged from `sync_motion`, never from here: view only reads.
-    fn menu_scrim() -> Option<Element<'static, Message>> {
-        let v = crate::ui::motion::value_or(crate::ui::motion::MENU_SCRIM, 0.0);
-        if !(v.is_finite() && v > 0.0) {
-            return None;
-        }
-        Some(kit::scrim_pane(crate::ui::motion::MENU_SCRIM))
-    }
-
     fn view_workspace(&self) -> Element<'_, Message> {
         // Tab stops are collected in paint order as the kit builds its
         // controls. Rebuilding the list every frame is what lets a control
@@ -1997,8 +1983,11 @@ bg={bg_ms:.1}ms n={view_count}"
                 34.0 + self.command_line.overlay_lines_height()
             };
             // Quick Properties: stay near the selection cursor, flipping around
-            // it as needed to remain inside the visible drawing area.
-            if self.quick_properties && !tab.is_start {
+            // it as needed to remain inside the visible drawing area. It is a
+            // fallback for a hidden Properties palette: when the docked palette
+            // is visible it already shows the same selection, and a second
+            // floating copy only covers the drawing.
+            if self.quick_properties && !tab.is_start && !self.show_properties {
                 if let Some(panel) = tab.properties.quick_view(&self.active_theme) {
                     viewport_stack = viewport_stack.push(position_canvas_overlay_near_cursor(
                         self.quick_properties_anchor,
@@ -2144,21 +2133,6 @@ bg={bg_ms:.1}ms n={view_count}"
                     let sel = tab.scene.selection.borrow();
                     (sel.menu.open_at, sel.menu.ui.highlighted)
                 };
-                // Item 35 (C, 2026-11-20 ruling): the scrim softens the canvas
-                // under the menu. Pushed BEFORE the menu so the menu's opaque
-                // paper sits on top, and click-transparent (GlassPlate has no
-                // mouse_interaction). While the menu is open the track is
-                // rising or held at 1; after it closes the track falls to 0 and
-                // menu_scrim() returns None — no reader, no blur pass.
-                if !thumbnail_capture_clean
-                    && !self.layout_settling
-                    && (ctx_pos.is_some()
-                        || crate::ui::motion::value_or(crate::ui::motion::MENU_SCRIM, 0.0) > 0.0)
-                {
-                    if let Some(scrim) = Self::menu_scrim() {
-                        viewport_stack = viewport_stack.push(scrim);
-                    }
-                }
                 if let Some(p) = ctx_pos {
                     let menu = self.current_context_menu();
                     viewport_stack = viewport_stack.push(viewport_context_menu_overlay(
@@ -4785,106 +4759,6 @@ mod tests {
         assert!(
             veil_p95 <= 5.0,
             "switch-veil construction p95 {veil_p95:.4} ms exceeds the 5 ms budget",
-        );
-    }
-
-    /// Item 35 (C): the scrim rises while the menu is open and, once the menu
-    /// closes and the track settles, reads exactly 0 and returns `None` — no
-    /// backdrop reader is pushed, so the frame keeps the zero-blur-pass path.
-    /// The canvas view pushes the scrim BEFORE the menu (the menu's opaque
-    /// paper sits on top) and carries the kit scrim carrier.
-    #[test]
-    fn menu_scrim_fades_out_and_leaves_no_reader() {
-        let _gate = crate::ui::motion::test_gate_lock();
-        crate::ui::motion::set_enabled(true);
-        // Open edge, exactly as sync_motion publishes it: anchor at 0, rise.
-        crate::ui::motion::set(crate::ui::motion::MENU_SCRIM, 0.0, 0);
-        crate::ui::motion::set(
-            crate::ui::motion::MENU_SCRIM,
-            1.0,
-            crate::ui::motion::MENU_SCRIM_IN_MS,
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        assert!(
-            DraftFlowCAD::menu_scrim().is_some(),
-            "the open menu must wear a scrim",
-        );
-        // Close edge: fall back to 0.
-        crate::ui::motion::set(
-            crate::ui::motion::MENU_SCRIM,
-            0.0,
-            crate::ui::motion::MENU_SCRIM_OUT_MS,
-        );
-        std::thread::sleep(std::time::Duration::from_millis(
-            crate::ui::motion::MENU_SCRIM_OUT_MS + 60,
-        ));
-        assert_eq!(
-            crate::ui::motion::value_or(crate::ui::motion::MENU_SCRIM, -1.0),
-            0.0,
-            "the settled scrim must read exactly zero",
-        );
-        assert!(
-            DraftFlowCAD::menu_scrim().is_none(),
-            "a closed menu must leave no backdrop reader: the frame would keep \
-             a blur pass open for nothing",
-        );
-        let view = include_str!("mod.rs");
-        let prod = view.split("\n#[cfg(test)]").next().unwrap_or(view);
-        assert!(
-            prod.contains("kit::scrim_pane("),
-            "the canvas lost its scrim carrier: the menu background would not soften",
-        );
-        let scrim_at = prod.find("Self::menu_scrim()").expect("the scrim push");
-        let menu_at = prod
-            .find("viewport_context_menu_overlay(")
-            .expect("the menu push");
-        assert!(
-            scrim_at < menu_at,
-            "the scrim must be pushed under the menu, not over it",
-        );
-    }
-
-    /// Item 35: per-frame cost of building the scrim element (Element
-    /// construction, no GPU), same surface as the scroll probe. The track is
-    /// held at its peak for the measurement; the fade semantics are covered
-    /// by `menu_scrim_fades_out_and_leaves_no_reader`.
-    #[test]
-    fn menu_scrim_frame_cost_stays_within_budget() {
-        let _gate = crate::ui::motion::test_gate_lock();
-        crate::ui::motion::set_enabled(true);
-        crate::ui::motion::set(crate::ui::motion::MENU_SCRIM, 1.0, 0);
-        let mut scrim_ns: Vec<u64> = Vec::with_capacity(120);
-        let mut base_ns: Vec<u64> = Vec::with_capacity(120);
-        for _ in 0..120 {
-            let t = std::time::Instant::now();
-            let scrim = DraftFlowCAD::menu_scrim();
-            scrim_ns.push(t.elapsed().as_nanos() as u64);
-            assert!(
-                scrim.is_some(),
-                "the probe must run while the scrim is live"
-            );
-            let t = std::time::Instant::now();
-            let _base: Element<'static, Message> =
-                container(Space::new()).width(Fill).height(Fill).into();
-            base_ns.push(t.elapsed().as_nanos() as u64);
-        }
-        let p95 = |v: &mut Vec<u64>| {
-            v.sort_unstable();
-            v[113] as f64 / 1e6
-        };
-        let scrim_p95 = p95(&mut scrim_ns);
-        let base_p95 = p95(&mut base_ns);
-        let scrim_worst = *scrim_ns.last().unwrap() as f64 / 1e6;
-        let base_worst = *base_ns.last().unwrap() as f64 / 1e6;
-        println!(
-            "MENU_SCRIM_PROBE scrim_p95_ms={scrim_p95:.4} scrim_worst_ms={scrim_worst:.4} \
-             base_p95_ms={base_p95:.4} base_worst_ms={base_worst:.4} \
-             delta_p95_ms={:.4}",
-            scrim_p95 - base_p95,
-        );
-        assert!(
-            scrim_p95 <= 5.0,
-            "scrim construction p95 {scrim_p95:.4} ms exceeds the 5 ms budget",
         );
     }
 
