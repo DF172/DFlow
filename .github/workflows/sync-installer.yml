@@ -27,7 +27,7 @@ jobs:
           if [ "$VERSION" = "main" ] || [ -z "$VERSION" ]; then
             VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName | sed 's/^v//')
           fi
-          echo "version=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p asset docs/downloads
           gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-x64-setup.exe" --dir asset
           f=$(ls asset/*-x64-setup.exe | head -n 1)
