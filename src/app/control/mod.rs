@@ -207,7 +207,7 @@ fn command_category(name: &str) -> &'static str {
         "modify"
     } else if ["DIST", "ID", "AREA", "MEASURE", "MEASUREGEOM"].contains(&name) {
         "inspect"
-    } else if ["ZOOM", "PAN", "UCS", "PLAN", "VPORTS", "3DORBIT"].contains(&name) {
+    } else if ["ZOOM", "PAN", "UCS", "PLAN", "VPORTS", "VPMAX", "VPMIN", "3DORBIT"].contains(&name) {
         "view"
     } else if name.starts_with("DIM") || ["LEADER", "MLEADER", "TOLERANCE"].contains(&name) {
         "annotate"

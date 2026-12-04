@@ -107,6 +107,145 @@ impl Scene {
         true
     }
 
+    /// Duplicate a paper-space layout: page setup, block record and every
+    /// entity it owns. The copy is independent — entities get fresh handles
+    /// and the source layout is untouched.
+    pub fn duplicate_layout(
+        &mut self,
+        source: &str,
+        new_name: &str,
+    ) -> Result<codec::Handle, String> {
+        if source == "Model" || new_name == "Model" {
+            return Err("Model space cannot be duplicated".to_string());
+        }
+        let source_layout = self
+            .document
+            .objects
+            .values()
+            .find_map(|obj| match obj {
+                ObjectType::Layout(l) if l.name == source => Some(l.clone()),
+                _ => None,
+            })
+            .ok_or_else(|| format!("Layout '{source}' not found"))?;
+        let source_block = source_layout.block_record;
+        let source_overall = source_layout.viewport;
+        let source_viewports = source_layout.viewports.clone();
+        let source_entities: Vec<codec::EntityType> = self
+            .document
+            .entities()
+            .filter(|e| e.common().owner_handle == source_block)
+            .cloned()
+            .collect();
+
+        let new_layout_handle = self
+            .document
+            .add_layout(new_name)
+            .map_err(|e| e.to_string())?;
+        let (new_block, next_order) = self
+            .document
+            .objects
+            .values()
+            .find_map(|obj| match obj {
+                ObjectType::Layout(l) if l.name == new_name => Some((l.block_record, l.tab_order)),
+                _ => None,
+            })
+            .ok_or_else(|| format!("Layout '{new_name}' was not created"))?;
+
+        // `add_layout` seeds a default ID=1 viewport. Replace it with the
+        // source's overall viewport (keeping the new handle) so the sheet view
+        // carries over instead of showing the default paper view.
+        let auto_overall = self
+            .document
+            .entities()
+            .find(|e| {
+                matches!(e, codec::EntityType::Viewport(vp) if vp.id == 1)
+                    && e.common().owner_handle == new_block
+            })
+            .map(|e| e.common().handle);
+        if let (Some(new_handle), Some(mut overall)) = (
+            auto_overall,
+            source_entities
+                .iter()
+                .find(|e| e.common().handle == source_overall)
+                .cloned(),
+        ) {
+            overall.common_mut().handle = new_handle;
+            overall.common_mut().owner_handle = new_block;
+            if let Some(slot) = self.document.get_entity_mut(new_handle) {
+                *slot = overall;
+            }
+        }
+
+        // Replace the freshly created Layout object with a copy of the
+        // source's page setup / plot settings; only identity and child handles
+        // stay new.
+        let mut layout = source_layout.clone();
+        layout.handle = new_layout_handle;
+        layout.name = new_name.to_string();
+        layout.block_record = new_block;
+        layout.tab_order = next_order;
+        layout.reactors.clear();
+        layout.xdictionary_handle = None;
+        layout.viewport = auto_overall.unwrap_or(codec::Handle::NULL);
+        layout.viewports.clear();
+        if !layout.viewport.is_null() {
+            layout.viewports.push(layout.viewport);
+        }
+        self.document
+            .objects
+            .insert(new_layout_handle, ObjectType::Layout(layout));
+
+        // Copy every owned entity except the overall viewport (already moved
+        // onto the new layout's seeded handle). Fresh handles keep the two
+        // layouts independent.
+        let mut handle_map: std::collections::HashMap<codec::Handle, codec::Handle> =
+            std::collections::HashMap::new();
+        for mut entity in source_entities {
+            let old_handle = entity.common().handle;
+            if old_handle.is_null() || old_handle == source_overall {
+                continue;
+            }
+            entity.common_mut().handle = codec::Handle::NULL;
+            let new_handle = self
+                .document
+                .add_entity_to_layout(entity, new_name)
+                .map_err(|e| e.to_string())?;
+            handle_map.insert(old_handle, new_handle);
+        }
+
+        // Clipped viewports point at a boundary entity that was just cloned;
+        // retarget the copy at the copy, not the source.
+        for &new_handle in handle_map.values() {
+            if let Some(codec::EntityType::Viewport(vp)) = self.document.get_entity_mut(new_handle)
+            {
+                if let Some(&mapped) = handle_map.get(&vp.clip_boundary_handle) {
+                    vp.clip_boundary_handle = mapped;
+                }
+            }
+        }
+
+        // Rebuild the layout's viewport list in the source's order with the
+        // new handles.
+        if let Some(ObjectType::Layout(l)) = self.document.objects.get_mut(&new_layout_handle) {
+            l.viewports.clear();
+            if !l.viewport.is_null() {
+                l.viewports.push(l.viewport);
+            }
+            for old in source_viewports {
+                if old == source_overall {
+                    continue;
+                }
+                if let Some(&new) = handle_map.get(&old) {
+                    l.viewports.push(new);
+                }
+            }
+        }
+
+        self.bump_geometry();
+        self.bump_layout_epoch();
+        Ok(new_layout_handle)
+    }
+
     /// Swap the `tab_order` of two paper layouts so they appear in swapped order.
     pub fn swap_layout_order(&mut self, name_a: &str, name_b: &str) {
         let mut order_a: Option<i16> = None;

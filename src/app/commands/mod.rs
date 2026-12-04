@@ -945,6 +945,8 @@ inventory::submit!(crate::command::CommandRegistration {
         "USERR",
         "VIEW",
         "-VIEW",
+        "VPMAX",
+        "VPMIN",
         "VPORTS",
         "VS",
         "VW",

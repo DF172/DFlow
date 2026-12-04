@@ -80,6 +80,16 @@ pub fn view_window<'a>(
     sizing: crate::ui::shell::Sizing,
 ) -> Element<'a, Message> {
     let show_layer_usage = !table.is_some_and(|table| table.is_stb);
+    // An STB's meaningful names are its named styles; the ACI rows below are
+    // the file's index slots, which the plotter resolves through. List the
+    // names in the header so a loaded STB is identifiable at a glance.
+    let stb_header = table.filter(|table| table.is_stb).map(|table| {
+        format!(
+            "{}: {}",
+            t!("Named Styles"),
+            table.named_style_names().join(", ")
+        )
+    });
 
     let layer_usage = if show_layer_usage {
         build_layer_usage(document)
@@ -216,10 +226,14 @@ pub fn view_window<'a>(
     let aci_list = container(
         column![
             row![
-                text(t!("ACI Color Index"))
-                    .size(tokens::TEXT_MICRO)
-                    .style(muted_style)
-                    .width(iced::Length::Fill),
+                text(
+                    stb_header
+                        .clone()
+                        .unwrap_or_else(|| t!("ACI Color Index").into_owned())
+                )
+                .size(tokens::TEXT_MICRO)
+                .style(muted_style)
+                .width(iced::Length::Fill),
                 text(t!("Layers"))
                     .size(tokens::TEXT_MICRO)
                     .style(muted_style)

@@ -65,7 +65,8 @@ pub fn ensure_plot_styles_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// CTB files available to the Plot dialog.
+/// Plot style tables (.ctb color-based and .stb named) available to the Plot
+/// dialog.
 pub fn available_ctb_names() -> Vec<String> {
     {
         let Ok(dir) = ensure_plot_styles_dir() else {
@@ -83,9 +84,10 @@ pub fn available_ctb_names() -> Vec<String> {
             .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
             .filter_map(|entry| {
                 let path = entry.path();
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("ctb"))
-                    .then(|| entry.file_name().to_string_lossy().into_owned())
+                path.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("ctb") || ext.eq_ignore_ascii_case("stb")
+                })
+                .then(|| entry.file_name().to_string_lossy().into_owned())
             })
             .collect();
         names.extend(STANDARD_PLOT_STYLES.iter().map(|name| (*name).to_string()));
@@ -135,15 +137,17 @@ pub fn session_table(name: &str) -> Option<Arc<Vec<u8>>> {
         .map(|(_, bytes)| Arc::clone(bytes))
 }
 
-/// The colour-dependent (.ctb) names picked this session, for the Plot
-/// dialog's table list. Named (.stb) tables are left out: the plotter is
-/// color-dependent, so they cannot be applied anyway.
+/// The plot style names picked this session, for the Plot dialog's table list
+/// (both color-based .ctb and named .stb tables).
 fn session_ctb_names() -> Vec<String> {
     session_tables()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .keys()
-        .filter(|name| name.to_ascii_lowercase().ends_with(".ctb"))
+        .filter(|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.ends_with(".ctb") || lower.ends_with(".stb")
+        })
         .cloned()
         .collect()
 }
@@ -314,7 +318,8 @@ impl PlotStyleTable {
         table
     }
 
-    /// Load one CTB by file name from the per-user plot styles folder.
+    /// Load one plot style table by file name from the per-user plot styles
+    /// folder. Both color-based (.ctb) and named (.stb) tables are supported.
     pub fn load_named(name: &str) -> Result<Self, String> {
         let path = Path::new(name);
         if path.components().count() != 1
@@ -322,19 +327,9 @@ impl PlotStyleTable {
         {
             return Err(format!("Invalid plot style name: {name}"));
         }
-        if path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("stb"))
-        {
-            return Err(
-                crate::tf!("Named plot style tables (.stb) are not supported yet: {name}")
-                    .into_owned(),
-            );
-        }
-        if !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("ctb"))
-        {
+        if !path.extension().is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("ctb") || ext.eq_ignore_ascii_case("stb")
+        }) {
             return Err(format!("Invalid plot style name: {name}"));
         }
 
@@ -377,10 +372,39 @@ impl PlotStyleTable {
         std::fs::write(path, compressed).map_err(|e| e.to_string())
     }
 
+    /// Names of the named styles this table defines (STB); empty for CTB.
+    #[allow(dead_code)]
+    pub fn named_style_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.named_entries.keys().cloned().collect();
+        names.sort_by_key(|name| name.to_ascii_lowercase());
+        names
+    }
+
+    /// Look up a named style, falling back to a case-insensitive match.
+    pub fn resolve_named_entry(&self, style: &str) -> Option<&PlotStyleEntry> {
+        self.named_entries.get(style).or_else(|| {
+            self.named_entries
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(style))
+                .map(|(_, entry)| entry)
+        })
+    }
+
+    /// The style an STB uses when an object has no explicit named style:
+    /// "Normal", or the first defined style as a fallback.
+    fn stb_default_entry(&self) -> Option<&PlotStyleEntry> {
+        self.resolve_named_entry("Normal")
+            .or_else(|| self.named_entries.values().next())
+    }
+
     /// Resolve the effective print RGB color for the given ACI index.
     /// Returns None if no override (use object color).
     pub fn resolve_color(&self, aci: u8) -> Option<[f32; 3]> {
-        let entry = self.aci_entries.get(aci as usize)?;
+        let entry = if self.is_stb {
+            self.stb_default_entry()?
+        } else {
+            self.aci_entries.get(aci as usize)?
+        };
         let mut color = entry
             .color
             .map(|[r, g, b]| [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0]);
@@ -402,7 +426,11 @@ impl PlotStyleTable {
     /// Resolve the effective lineweight in mm for the given ACI index.
     /// Returns None if no override (use object lineweight).
     pub fn resolve_lineweight(&self, aci: u8) -> Option<f32> {
-        let entry = self.aci_entries.get(aci as usize)?;
+        let entry = if self.is_stb {
+            self.stb_default_entry()?
+        } else {
+            self.aci_entries.get(aci as usize)?
+        };
         if matches!(entry.lineweight, 0 | 255) {
             None
         } else {
@@ -421,8 +449,12 @@ impl PlotStyleTable {
 
     /// Resolve the screening factor for the given ACI index.
     pub fn resolve_screening(&self, aci: u8) -> f32 {
-        self.aci_entries
-            .get(aci as usize)
+        let entry = if self.is_stb {
+            self.stb_default_entry()
+        } else {
+            self.aci_entries.get(aci as usize)
+        };
+        entry
             .map(|entry| entry.screening.min(100) as f32 / 100.0)
             .unwrap_or(1.0)
     }
@@ -981,7 +1013,7 @@ mod round_trip_tests {
     }
 
     /// The Plot dialog's table list includes the session-registered colour
-    /// tables, but never a named (.stb) one.
+    /// and named tables.
     #[test]
     fn available_names_include_session_registered_tables() {
         let bytes =
@@ -997,7 +1029,7 @@ mod round_trip_tests {
             "{names:?}"
         );
         assert!(
-            !names
+            names
                 .iter()
                 .any(|name| name.eq_ignore_ascii_case("Named.stb")),
             "{names:?}"
@@ -1035,6 +1067,30 @@ mod round_trip_tests {
         let reloaded = saved_and_reloaded(&table);
         assert_eq!(reloaded.lineweights, table.lineweights);
         assert_eq!(reloaded.resolve_lineweight(1), Some(0.035));
+    }
+}
+
+#[cfg(test)]
+mod stb_tests {
+    use super::{PlotStyleEntry, PlotStyleTable};
+
+    /// A named table has no ACI rows, so resolution falls back to its
+    /// "Normal" style — the style of objects that name none.
+    #[test]
+    fn an_stb_resolves_through_its_normal_style() {
+        let mut table = PlotStyleTable::identity("named.stb");
+        table.is_stb = true;
+        table.named_entries.insert(
+            "Normal".into(),
+            PlotStyleEntry {
+                color: Some([255, 0, 0]),
+                screening: 50,
+                ..Default::default()
+            },
+        );
+        assert_eq!(table.resolve_color(7), Some([1.0, 0.0, 0.0]));
+        assert_eq!(table.resolve_screening(7), 0.5);
+        assert_eq!(table.resolve_lineweight(7), None);
     }
 }
 
@@ -1125,9 +1181,9 @@ mod lenient_loading_tests {
     }
 
     #[test]
-    fn named_tables_and_missing_files_get_a_reason() {
-        let error = PlotStyleTable::load_named("styles.stb").unwrap_err();
-        assert!(error.contains(".stb"), "{error}");
+    fn missing_files_and_unsafe_paths_get_a_reason() {
+        let error = PlotStyleTable::load_named("nowhere-to-be-found.stb").unwrap_err();
+        assert!(error.contains("nowhere-to-be-found.stb"), "{error}");
         let error = PlotStyleTable::load_named("nowhere-to-be-found.ctb").unwrap_err();
         assert!(error.contains("nowhere-to-be-found.ctb"), "{error}");
         assert!(PlotStyleTable::load_named("../escape.ctb").is_err());

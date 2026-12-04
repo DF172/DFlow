@@ -316,6 +316,60 @@ impl Scene {
         (hatches, wipeouts, images)
     }
 
+    /// Zoom the paper-space camera so a content viewport's rectangle fills the
+    /// canvas (VPMAX). The previous view is remembered for VPMIN. Returns
+    /// `false` outside paper space, inside an entered viewport, or when the
+    /// handle is not a content viewport.
+    pub fn maximize_layout_viewport(&mut self, vp_handle: Handle) -> bool {
+        if self.current_layout == "Model" || self.active_viewport.is_some() {
+            return false;
+        }
+        let (cx, cy, width, height) = match self.document.get_entity(vp_handle) {
+            Some(EntityType::Viewport(vp)) if vp.id > 1 => {
+                (vp.center.x, vp.center.y, vp.width.abs(), vp.height.abs())
+            }
+            _ => return false,
+        };
+        if width < 1e-9 || height < 1e-9 {
+            return false;
+        }
+        let aspect = self.active_camera_aspect().max(0.01) as f64;
+        let half_h = ((height * 0.5).max(width * 0.5 / aspect) * 1.05) as f32;
+        let z = self.camera.borrow().target.z;
+        self.remember_current_view();
+        {
+            let mut cam = self.camera.borrow_mut();
+            cam.target.x = cx;
+            cam.target.y = cy;
+            cam.target.z = z;
+            cam.distance = (half_h / (cam.fov_y * 0.5).tan()).max(1e-3);
+        }
+        self.maximized_viewport = Some(vp_handle);
+        self.projection_bounds_epoch.set(self.geometry_epoch);
+        self.camera_generation += 1;
+        true
+    }
+
+    /// Restore the view saved by the last VPMAX (VPMIN). Only acts when the
+    /// maximized viewport still belongs to the current layout.
+    pub fn restore_layout_viewport(&mut self) -> bool {
+        let Some(handle) = self.maximized_viewport.take() else {
+            return false;
+        };
+        if self.current_layout == "Model" || self.active_viewport.is_some() {
+            return false;
+        }
+        let layout_block = self.current_layout_block_handle();
+        let still_here = matches!(
+            self.document.get_entity(handle),
+            Some(EntityType::Viewport(vp)) if vp.common.owner_handle == layout_block
+        );
+        if !still_here {
+            return false;
+        }
+        self.restore_previous_view()
+    }
+
     /// Convert a paper-space Viewport entity's position/size into a pixel
     /// `Rectangle` relative to the top-left of the canvas.
     ///

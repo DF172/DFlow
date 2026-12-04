@@ -29,13 +29,14 @@ pub enum MTextFmt {
     Lowercase,
 }
 
-/// Paragraph alignment written as `\pxq<l|c|r|j>;`.
+/// Paragraph alignment written as `\pxq<l|c|r|j|d>;`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParaAlign {
     Left,
     Center,
     Right,
     Justify,
+    Distribute,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +163,18 @@ pub struct MTextEditorState {
     /// survives the edit instead of resetting to `MText::default()`. `None` for
     /// a freshly created MText, which has nothing to preserve.
     pub original: Option<MText>,
+}
+
+impl MTextEditorState {
+    /// Whether there is a text-edit step to undo.
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Whether there is an undone step to redo.
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
 }
 
 impl MTextEditorState {
@@ -1342,6 +1355,7 @@ impl super::DraftFlowCAD {
                 ParaAlign::Center => MTextParagraphAlignment::Center,
                 ParaAlign::Right => MTextParagraphAlignment::Right,
                 ParaAlign::Justify => MTextParagraphAlignment::Justified,
+                ParaAlign::Distribute => MTextParagraphAlignment::Distributed,
             });
             // Paragraph index of a cell = number of breaks before it.
             let para_of = |idx: usize| {
@@ -1512,6 +1526,45 @@ impl super::DraftFlowCAD {
             ed.sel = Some((0, n));
             ed.caret = n;
             ed.caret_blink_on = true;
+        }
+    }
+
+    /// Remove the current selection and return it so the caller can put it on
+    /// the system clipboard.
+    pub(super) fn mtext_cut_selection(&mut self) -> Option<String> {
+        let text = self.mtext_selected_text()?;
+        if let Some(ed) = self.mtext_editor.as_mut() {
+            ed.record_undo();
+            let para0 = doc_para0(&ed.doc);
+            let mut cells = doc_to_cells(&ed.doc);
+            let count = cells.len();
+            if let Some((a, b)) = ed.sel.filter(|&(a, b)| a < b && b <= count) {
+                let caret = cells_delete_range(&mut cells, a, b);
+                ed.content =
+                    text_editor::Content::with_text(&cells_to_doc(&para0, &cells).to_mtext_string());
+                ed.caret = caret;
+                ed.sel = Some((caret, caret));
+                ed.sel_anchor = caret;
+                ed.caret_blink_on = true;
+            }
+        }
+        self.rebuild_mtext_preview();
+        Some(text)
+    }
+
+    /// Context-menu Copy: put the selected text on the system clipboard.
+    pub(super) fn mtext_copy_to_clipboard(&mut self) -> iced::Task<crate::app::Message> {
+        match self.mtext_selected_text() {
+            Some(text) => iced::clipboard::write(text).discard(),
+            None => iced::Task::none(),
+        }
+    }
+
+    /// Context-menu Cut: remove the selection and put it on the clipboard.
+    pub(super) fn mtext_cut_to_clipboard(&mut self) -> iced::Task<crate::app::Message> {
+        match self.mtext_cut_selection() {
+            Some(text) => iced::clipboard::write(text).discard(),
+            None => iced::Task::none(),
         }
     }
 
@@ -1943,6 +1996,17 @@ mod cell_tests {
                                                   // parse_mtext drops the trailing empty paragraph; the app restores it in
                                                   // rebuild() (raw.ends_with("\\P")), so this pure-parse count is 2.
         assert_eq!(cells_of("ab\\P").len(), 2);
+    }
+
+    #[test]
+    fn distribute_alignment_survives_parse_and_serialize() {
+        let doc = parse_mtext("\\pqd;text", true);
+        assert_eq!(
+            doc.paragraphs[0].properties.alignment,
+            Some(MTextParagraphAlignment::Distributed)
+        );
+        let out = cells_to_doc(&doc_para0(&doc), &doc_to_cells(&doc)).to_mtext_string();
+        assert!(out.contains("qd"), "alignment lost on write: {out:?}");
     }
 
     #[test]

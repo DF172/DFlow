@@ -7918,6 +7918,38 @@ impl DraftFlowCAD {
                 }
                 Task::none()
             }
+            Message::LayoutManagerDuplicate => {
+                let i = self.active_tab;
+                let source = self.layout_manager_selected.clone();
+                if source == "Model" {
+                    self.command_line
+                        .push_error(crate::t!("Cannot duplicate Model space.").as_ref());
+                    return Task::none();
+                }
+                let existing = self.tabs[i].scene.layout_names();
+                let base = format!("{source} Copy");
+                let mut name = base.clone();
+                let mut n = 2usize;
+                while existing.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                    name = format!("{base} {n}");
+                    n += 1;
+                }
+                self.push_undo_snapshot(i, "LAYOUT DUPLICATE");
+                match self.tabs[i].scene.duplicate_layout(&source, &name) {
+                    Ok(_) => {
+                        self.tabs[i].dirty = true;
+                        self.layout_manager_selected = name.clone();
+                        self.layout_manager_rename_buf = name.clone();
+                        self.command_line.push_output(
+                            crate::tf!("Layout '{source}' duplicated as '{name}'.").as_ref(),
+                        );
+                    }
+                    Err(e) => self
+                        .command_line
+                        .push_error(crate::tf!("LAYOUT: {e}").as_ref()),
+                }
+                Task::none()
+            }
             Message::LayoutManagerDelete => {
                 let i = self.active_tab;
                 let name = self.layout_manager_selected.clone();
@@ -10313,15 +10345,6 @@ impl DraftFlowCAD {
                 Task::perform(crate::io::pick_plot_style(), Message::PlotStyleLoaded)
             }
             Message::PlotStyleLoaded(Ok(Some(table))) => {
-                if table.is_stb {
-                    self.command_line.push_error(
-                        crate::t!(
-                            "Named plot style tables are not supported by the vector plotter."
-                        )
-                        .as_ref(),
-                    );
-                    return Task::none();
-                }
                 self.plot_dialog.style_name = table.name.clone();
                 self.plot_dialog.style_missing = false;
                 self.plot_dialog.style_error = None;

@@ -2412,6 +2412,9 @@ pub struct Scene {
     /// `None` = paper space editing (PSPACE).  Only meaningful when
     /// `current_layout != "Model"`.
     pub active_viewport: Option<Handle>,
+    /// Paper-space viewport maximized with VPMAX; VPMIN restores the view
+    /// snapshot taken when it was set. `None` when not maximized.
+    pub maximized_viewport: Option<Handle>,
     /// Custom model-space background fill color for Wipeout entities.
     /// Set from the active tab's `bg_color`; defaults to dark grey.
     pub bg_color: [f32; 4],
@@ -2859,6 +2862,7 @@ impl Scene {
             solid_models: HashMap::default(),
             images: HashMap::default(),
             active_viewport: None,
+            maximized_viewport: None,
             bg_color: [33.0 / 255.0, 40.0 / 255.0, 48.0 / 255.0, 1.0],
             paper_bg_color: [1.0, 1.0, 1.0, 1.0],
             local_extent_max: 1e9,
@@ -14687,6 +14691,71 @@ mod layout_cache_tests {
             "add_layout must bump the epoch so the cached Arc is replaced"
         );
         assert!(after.iter().any(|n| n == "EXTRA"));
+    }
+
+    #[test]
+    fn duplicate_layout_copies_page_and_entities_with_new_handles() {
+        let mut scene = Scene::new();
+        scene.add_layout("Source").unwrap();
+        let mut vp = codec::entities::Viewport::new();
+        vp.width = 120.0;
+        vp.height = 80.0;
+        scene
+            .document
+            .add_entity_to_layout(codec::EntityType::Viewport(vp), "Source")
+            .unwrap();
+
+        let (source_block, source_viewports) = scene
+            .document
+            .objects
+            .values()
+            .find_map(|object| match object {
+                codec::objects::ObjectType::Layout(layout) if layout.name == "Source" => Some((
+                    layout.block_record,
+                    layout.viewports.clone(),
+                )),
+                _ => None,
+            })
+            .expect("source layout");
+        let source_handles: Vec<_> = scene
+            .document
+            .entities()
+            .filter(|entity| entity.common().owner_handle == source_block)
+            .map(|entity| entity.common().handle)
+            .collect();
+
+        scene
+            .duplicate_layout("Source", "Source Copy")
+            .expect("duplicate");
+        assert!(scene.layout_names().iter().any(|name| name == "Source Copy"));
+
+        let (copy_block, copy_viewports) = scene
+            .document
+            .objects
+            .values()
+            .find_map(|object| match object {
+                codec::objects::ObjectType::Layout(layout) if layout.name == "Source Copy" => {
+                    Some((layout.block_record, layout.viewports.clone()))
+                }
+                _ => None,
+            })
+            .expect("copied layout");
+        assert_ne!(copy_block, source_block);
+        assert_eq!(copy_viewports.len(), source_viewports.len());
+
+        let copy_handles: Vec<_> = scene
+            .document
+            .entities()
+            .filter(|entity| entity.common().owner_handle == copy_block)
+            .map(|entity| entity.common().handle)
+            .collect();
+        assert_eq!(copy_handles.len(), source_handles.len());
+        assert!(
+            source_handles
+                .iter()
+                .all(|handle| !copy_handles.contains(handle)),
+            "copied entities must get fresh handles"
+        );
     }
 
     #[test]

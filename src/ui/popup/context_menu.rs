@@ -105,6 +105,13 @@ pub enum MenuAction {
     Options,
     Undo,
     Redo,
+    /// Text-editor clipboard / history rows (MTEXT in-place editor).
+    MTextUndo,
+    MTextRedo,
+    MTextCut,
+    MTextCopy,
+    MTextPaste,
+    MTextSelectAll,
     DrawOrderPickRef(bool),
     ConstraintDelete(ConstraintId),
     Grip(GripMenuCmd),
@@ -408,6 +415,13 @@ pub enum MenuContext {
     },
     /// A grip is hot / being dragged.
     Grip(GripMenuContext),
+    /// The in-place MTEXT editor owns the keyboard: edit actions only.
+    MText {
+        can_undo: bool,
+        can_redo: bool,
+        has_selection: bool,
+        has_text: bool,
+    },
 }
 
 /// Build the menu rows for `ctx`, with `open_submenu` expanded.
@@ -448,6 +462,12 @@ pub fn build_context_menu(ctx: &MenuContext, open_submenu: Option<SubmenuId>) ->
             rows
         }
         MenuContext::Grip(grip) => grip_rows(grip),
+        MenuContext::MText {
+            can_undo,
+            can_redo,
+            has_selection,
+            has_text,
+        } => mtext_rows(*can_undo, *can_redo, *has_selection, *has_text),
     };
     let mut menu = ContextMenu {
         rows,
@@ -465,6 +485,49 @@ fn mnemonic_for(keyword: &str) -> Option<char> {
         .chars()
         .find(|c| c.is_ascii_alphanumeric())
         .map(|c| c.to_ascii_uppercase())
+}
+
+/// Text-editor shortcut rows: history, clipboard, select all.
+fn mtext_rows(
+    can_undo: bool,
+    can_redo: bool,
+    has_selection: bool,
+    has_text: bool,
+) -> Vec<MenuRow> {
+    vec![
+        MenuRow::Item(
+            MenuItem::new(t!("Undo").into_owned(), MenuAction::MTextUndo)
+                .hint("Ctrl+Z")
+                .enabled(can_undo),
+        ),
+        MenuRow::Item(
+            MenuItem::new(t!("Redo").into_owned(), MenuAction::MTextRedo)
+                .hint("Ctrl+Y")
+                .enabled(can_redo),
+        ),
+        MenuRow::Separator,
+        MenuRow::Item(
+            MenuItem::new(t!("Cut").into_owned(), MenuAction::MTextCut)
+                .hint("Ctrl+X")
+                .enabled(has_selection),
+        ),
+        MenuRow::Item(
+            MenuItem::new(t!("Copy").into_owned(), MenuAction::MTextCopy)
+                .hint("Ctrl+C")
+                .enabled(has_selection),
+        ),
+        MenuRow::Item(
+            MenuItem::new(t!("Paste").into_owned(), MenuAction::MTextPaste)
+                .hint("Ctrl+V")
+                .enabled(true),
+        ),
+        MenuRow::Separator,
+        MenuRow::Item(
+            MenuItem::new(t!("Select All").into_owned(), MenuAction::MTextSelectAll)
+                .hint("Ctrl+A")
+                .enabled(has_text),
+        ),
+    ]
 }
 
 fn command_rows(
@@ -620,6 +683,14 @@ fn paper_viewport_rows(vp: Option<&PaperViewportMenu>) -> Vec<MenuRow> {
             MenuItem::new(t!("Lock").into_owned(), MenuAction::ToggleViewportLock)
                 .checked(vp.locked),
         ),
+        MenuRow::Item(MenuItem::new(
+            t!("Maximize Viewport").into_owned(),
+            MenuAction::Command("VPMAX".to_string()),
+        )),
+        MenuRow::Item(MenuItem::new(
+            t!("Restore Viewport").into_owned(),
+            MenuAction::Command("VPMIN".to_string()),
+        )),
         MenuRow::Separator,
     ]
 }

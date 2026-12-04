@@ -27,6 +27,14 @@ impl DraftFlowCAD {
     /// both always see the same rows.
     pub(in crate::app) fn context_menu_context(&self) -> MenuContext {
         let tab = &self.tabs[self.active_tab];
+        if let Some(ed) = self.mtext_editor.as_ref() {
+            return MenuContext::MText {
+                can_undo: ed.can_undo(),
+                can_redo: ed.can_redo(),
+                has_selection: ed.sel.is_some_and(|(a, b)| b > a),
+                has_text: !ed.content.text().is_empty(),
+            };
+        }
         if let Some(grip) = tab.active_grip.as_ref() {
             return MenuContext::Grip(GripMenuContext {
                 mode: grip.mode,
@@ -214,6 +222,15 @@ impl DraftFlowCAD {
             MenuAction::Options => self.update(Message::OptionsOpen),
             MenuAction::Undo => self.update(Message::Undo),
             MenuAction::Redo => self.update(Message::Redo),
+            MenuAction::MTextUndo => self.update(Message::MTextUndo),
+            MenuAction::MTextRedo => self.update(Message::MTextRedo),
+            MenuAction::MTextCut => self.mtext_cut_to_clipboard(),
+            MenuAction::MTextCopy => self.mtext_copy_to_clipboard(),
+            MenuAction::MTextPaste => self.on_paste_shortcut(),
+            MenuAction::MTextSelectAll => {
+                self.mtext_select_all();
+                Task::none()
+            }
             MenuAction::DrawOrderPickRef(above) => self.update(Message::DrawOrderPickRef(above)),
             MenuAction::ConstraintDelete(id) => self.update(Message::PropConstraintDelete(id)),
             MenuAction::Grip(cmd) => self.on_grip_context_pick(cmd),

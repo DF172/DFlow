@@ -366,8 +366,8 @@ pub fn resolve_dxf_special_chars(s: &str) -> String {
 // ──────────────────────────────────────────────────────────────────────────
 
 /// Paragraph alignment encoded inline via `\p...q[lcrjd]...;`.
-/// `Justify` / `Distribute` render as `Left` (full inter-word redistribution
-/// is not implemented in the stroke renderer).
+/// `Justify` spreads word gaps on every line but the paragraph's last;
+/// `Distribute` also spreads inter-glyph gaps on every line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParagraphAlign {
     Left,

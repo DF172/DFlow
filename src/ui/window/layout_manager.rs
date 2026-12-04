@@ -32,6 +32,10 @@ pub fn view_window<'a>(
                 .on_press(Message::LayoutManagerNew)
                 .style(kit::button_style(false))
                 .padding(kit::Size::Control.padding()),
+            plain_button(text(t!("Duplicate")).size(tokens::TEXT_LABEL))
+                .on_press(Message::LayoutManagerDuplicate)
+                .style(kit::button_style(false))
+                .padding(kit::Size::Control.padding()),
             plain_button(text(t!("Delete")).size(tokens::TEXT_LABEL))
                 .on_press(Message::LayoutManagerDelete)
                 .style(move |theme: &Theme, status| {

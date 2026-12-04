@@ -6796,6 +6796,18 @@ pub(super) fn message_attribute(source: &str) -> Option<(&'static str, &'static 
         "XLINE  Specify offset distance or [Through] <Through>:" => Some(("draw", "xline-specify-offset-distance-or")),
         "XLINE  Specify second point:" => Some(("draw", "xline-specify-second-point")),
         "XLINE  Specify side to offset:" => Some(("draw", "xline-specify-side-to-offset")),
+        "Cannot duplicate Model space." => Some(("common", "cannot-duplicate-model-space")),
+        "Duplicate" => Some(("common", "duplicate")),
+        "Layout '{source}' duplicated as '{name}'." => Some(("common", "layout-source-duplicated-as-name")),
+        "Maximize Viewport" => Some(("view", "maximize-viewport")),
+        "Named Styles" => Some(("plot", "named-styles")),
+        "Restore Viewport" => Some(("view", "restore-viewport")),
+        "VPMAX: no viewport to maximize in this layout." => Some(("view", "vpmax-no-viewport-to-maximize-in-this-layout")),
+        "VPMAX: return to paper space first (VPMIN)." => Some(("view", "vpmax-return-to-paper-space-first-vpmin")),
+        "VPMAX: switch to a paper space layout first." => Some(("view", "vpmax-switch-to-a-paper-space-layout-first")),
+        "VPMAX: viewport maximized." => Some(("view", "vpmax-viewport-maximized")),
+        "VPMIN: no maximized viewport." => Some(("view", "vpmin-no-maximized-viewport")),
+        "VPMIN: viewport restored." => Some(("view", "vpmin-viewport-restored")),
         _ => None,
     }
 }

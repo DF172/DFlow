@@ -3347,6 +3347,7 @@ pub enum Message {
     LayoutManagerRenameBuf(String),
     LayoutManagerRenameCommit,
     LayoutManagerNew,
+    LayoutManagerDuplicate,
     LayoutManagerDelete,
     LayoutManagerMoveLeft,
     LayoutManagerMoveRight,

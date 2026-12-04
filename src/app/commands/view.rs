@@ -766,6 +766,49 @@ impl DraftFlowCAD {
             "VPJOIN" => return self.dispatch_view("VPORTS SINGLE", i),
             "CASCADE" => return self.dispatch_view("VPORTS 4", i),
 
+            // ── VPMAX / VPMIN — maximize / restore a paper viewport ──────
+            "VPMAX" => {
+                let i = self.active_tab;
+                let scene = &mut self.tabs[i].scene;
+                if scene.current_layout == "Model" {
+                    self.command_line.push_error(
+                        crate::t!("VPMAX: switch to a paper space layout first.").as_ref(),
+                    );
+                } else if scene.active_viewport.is_some() {
+                    self.command_line.push_error(
+                        crate::t!("VPMAX: return to paper space first (VPMIN).").as_ref(),
+                    );
+                } else {
+                    let selected = scene.selected.iter().copied().find(|handle| {
+                        matches!(
+                            scene.document.get_entity(*handle),
+                            Some(codec::EntityType::Viewport(vp)) if vp.id > 1
+                        )
+                    });
+                    let target = selected.or_else(|| scene.first_user_viewport());
+                    match target {
+                        Some(handle) if scene.maximize_layout_viewport(handle) => {
+                            self.command_line
+                                .push_output(crate::t!("VPMAX: viewport maximized.").as_ref());
+                        }
+                        _ => self.command_line.push_error(
+                            crate::t!("VPMAX: no viewport to maximize in this layout.").as_ref(),
+                        ),
+                    }
+                }
+            }
+            "VPMIN" => {
+                let i = self.active_tab;
+                let scene = &mut self.tabs[i].scene;
+                if scene.restore_layout_viewport() {
+                    self.command_line
+                        .push_output(crate::t!("VPMIN: viewport restored.").as_ref());
+                } else {
+                    self.command_line
+                        .push_error(crate::t!("VPMIN: no maximized viewport.").as_ref());
+                }
+            }
+
             // ── VPORTS — list or create preset viewport configurations ────
             cmd if cmd == "VPORTS" || cmd.starts_with("VPORTS ") => {
                 let sub = cmd.split_whitespace().nth(1).unwrap_or("").to_uppercase();

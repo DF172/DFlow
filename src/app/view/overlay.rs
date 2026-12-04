@@ -579,6 +579,13 @@ fn mtext_editor_content<'a>(
             include_bytes!("../../../assets/icons/mt_align_justify.svg"),
             Message::MTextAlign(ParaAlign::Justify)
         ),
+        kit::icon_btn(
+            lbl("⇔"),
+            kit::Role::Standard,
+            24.0,
+            kit::Press::On(Message::MTextAlign(ParaAlign::Distribute)),
+            "",
+        ),
         iced::widget::Space::new().width(tokens::GAP_CONTROL),
         justify,
         lbl("LS"),

@@ -1643,7 +1643,10 @@ pub async fn pick_linetype_file() -> Option<String> {
 pub async fn pick_plot_style() -> Result<Option<plot_style::PlotStyleTable>, String> {
     let dialog = crate::sys::file_dialog()
         .set_title(crate::t!("Load Plot Style Table").as_ref())
-        .add_filter(crate::t!("Plot Style Tables").as_ref(), &["ctb", "CTB"])
+        .add_filter(
+            crate::t!("Plot Style Tables").as_ref(),
+            &["ctb", "CTB", "stb", "STB"],
+        )
         .add_filter(crate::t!("CTB Files").as_ref(), &["ctb", "CTB"])
         .add_filter(crate::t!("All Files").as_ref(), &["*"]);
     let dialog = match plot_style::ensure_plot_styles_dir() {
