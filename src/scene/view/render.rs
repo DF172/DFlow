@@ -4152,6 +4152,7 @@ impl Scene {
                     None,
                     None,
                     content_viewport,
+                    1.0,
                 );
                 for wire in &mut context_wires {
                     wire.color = tint;

@@ -6719,6 +6719,9 @@ manage =
         Uživatel
         Rozhraní
 
+    .keyboard-shortcuts-tile =
+        Klávesové
+        zkratky
 plugins =
     .disable = Zakázat
     .disabled = Zakázáno

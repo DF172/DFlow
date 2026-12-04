@@ -6721,6 +6721,9 @@ manage =
         Użytkownik
         Interfejs
 
+    .keyboard-shortcuts-tile =
+        Skróty
+        klawiaturowe
 plugins =
     .disable = Wyłącz
     .disabled = Niepełnosprawny

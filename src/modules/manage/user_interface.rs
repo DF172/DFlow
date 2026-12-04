@@ -4,7 +4,7 @@ pub const ICON: IconKind =
 pub fn tool() -> ToolDef {
     ToolDef {
         id: "CUI",
-        label: "User\nInterface",
+        label: "Keyboard\nShortcuts",
         icon: ICON,
         event: ModuleEvent::Command("CUI".to_string()),
     }

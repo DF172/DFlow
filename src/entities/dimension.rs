@@ -85,106 +85,6 @@ fn base_props(base: &DimensionBase) -> Vec<crate::scene::model::object::Property
 }
 
 fn properties(dim: &Dimension) -> Vec<PropSection> {
-    let compact_radial = match dim {
-        Dimension::Radius(radius) => Some((&radius.base, radius.leader_length)),
-        Dimension::Diameter(diameter) => Some((&diameter.base, diameter.leader_length)),
-        _ => None,
-    };
-    if let Some((base, leader_length)) = compact_radial {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![
-                Property {
-                    label: t!("Dimension style").into_owned(),
-                    field: "style_name",
-                    value: PropValue::PlainText(base.style_name.clone()),
-                },
-                edit(t!("Leader Length").as_ref(), "leader_length", leader_length),
-            ],
-        }];
-    }
-    if let Dimension::LargeRadial(d) = dim {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![Property {
-                label: t!("Dim style").into_owned(),
-                field: "style_name",
-                value: PropValue::PlainText(d.base.style_name.clone()),
-            }],
-        }];
-    }
-    let compact_linear = match dim {
-        Dimension::Linear(d) => Some((&d.base, d.rotation, d.ext_line_rotation)),
-        Dimension::Aligned(d) => Some((
-            &d.base,
-            (d.second_point.y - d.first_point.y).atan2(d.second_point.x - d.first_point.x),
-            d.ext_line_rotation,
-        )),
-        _ => None,
-    };
-    if let Some((base, rotation, ext_line_rotation)) = compact_linear {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![
-                crate::scene::model::object::Property {
-                    label: t!("Dimension style").into_owned(),
-                    field: "style_name",
-                    value: crate::scene::model::object::PropValue::PlainText(
-                        base.style_name.clone(),
-                    ),
-                },
-                edit_angle(
-                    t!("Dim line angle").as_ref(),
-                    "rotation",
-                    rotation.to_degrees(),
-                ),
-                edit_angle(
-                    t!("Extension line angle").as_ref(),
-                    "ext_line_rotation",
-                    ext_line_rotation.to_degrees(),
-                ),
-            ],
-        }];
-    }
-    if matches!(dim, Dimension::Angular2Ln(_) | Dimension::Angular3Pt(_)) {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![crate::scene::model::object::Property {
-                label: t!("Dimension style").into_owned(),
-                field: "style_name",
-                value: crate::scene::model::object::PropValue::PlainText(
-                    dim.base().style_name.clone(),
-                ),
-            }],
-        }];
-    }
-    if let Dimension::Ordinate(d) = dim {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![
-                Property {
-                    label: t!("Dimension style").into_owned(),
-                    field: "style_name",
-                    value: PropValue::PlainText(d.base.style_name.clone()),
-                },
-                edit_angle(
-                    t!("Rotation").as_ref(),
-                    "ordinate_rotation",
-                    -d.base.horizontal_direction.to_degrees(),
-                ),
-            ],
-        }];
-    }
-    if let Dimension::Arc(d) = dim {
-        return vec![PropSection {
-            title: t!("Misc").into_owned(),
-            props: vec![Property {
-                label: t!("Dimension style").into_owned(),
-                field: "style_name",
-                value: PropValue::PlainText(d.base.style_name.clone()),
-            }],
-        }];
-    }
     let mut props = base_props(dim.base());
     match dim {
         Dimension::Aligned(d) => {
@@ -373,7 +273,68 @@ fn properties(dim: &Dimension) -> Vec<PropSection> {
                 d.second_leader_point.z,
             ));
         }
-        Dimension::LargeRadial(_) => unreachable!("handled by compact large-radial properties"),
+        Dimension::LargeRadial(d) => {
+            props.push(edit(
+                t!("Center X").as_ref(),
+                "definition_x",
+                d.definition_point.x,
+            ));
+            props.push(edit(
+                t!("Center Y").as_ref(),
+                "definition_y",
+                d.definition_point.y,
+            ));
+            props.push(edit(
+                t!("Center Z").as_ref(),
+                "definition_z",
+                d.definition_point.z,
+            ));
+            props.push(edit(
+                t!("Point X").as_ref(),
+                "chord_x",
+                d.chord_point.x,
+            ));
+            props.push(edit(
+                t!("Point Y").as_ref(),
+                "chord_y",
+                d.chord_point.y,
+            ));
+            props.push(edit(
+                t!("Point Z").as_ref(),
+                "chord_z",
+                d.chord_point.z,
+            ));
+            props.push(edit(
+                t!("Center location override X").as_ref(),
+                "override_x",
+                d.override_center.x,
+            ));
+            props.push(edit(
+                t!("Center location override Y").as_ref(),
+                "override_y",
+                d.override_center.y,
+            ));
+            props.push(edit(
+                t!("Jog location X").as_ref(),
+                "jog_x",
+                d.jog_point.x,
+            ));
+            props.push(edit(
+                t!("Jog location Y").as_ref(),
+                "jog_y",
+                d.jog_point.y,
+            ));
+            props.push(edit_angle(
+                t!("Rotation").as_ref(),
+                "large_radial_rotation",
+                large_radial_rotation(d).to_degrees(),
+            ));
+            props.push(edit_angle(
+                t!("Jog angle").as_ref(),
+                "jog_angle",
+                d.jog_angle.to_degrees(),
+            ));
+        }
     }
     vec![PropSection {
         title: t!("Geometry").into_owned(),
@@ -3602,6 +3563,8 @@ pub trait DimensionTess {
         bg_color: [f32; 4],
         view_aabb: Option<[f32; 4]>,
         world_per_pixel: Option<f32>,
+        // Render-only zoom-adaptive size multiplier (1.0 = authored size).
+        dim_display_scale: f32,
     ) -> Vec<WireModel>;
 }
 
@@ -3619,6 +3582,7 @@ impl DimensionTess for Dimension {
         bg_color: [f32; 4],
         view_aabb: Option<[f32; 4]>,
         world_per_pixel: Option<f32>,
+        dim_display_scale: f32,
     ) -> Vec<WireModel> {
         tessellate_dimension_inner(
             document,
@@ -3633,6 +3597,7 @@ impl DimensionTess for Dimension {
             bg_color,
             view_aabb,
             world_per_pixel,
+            dim_display_scale,
         )
     }
 }
@@ -3653,6 +3618,7 @@ fn tessellate_dimension_inner(
     bg_color: [f32; 4],
     view_aabb: Option<[f32; 4]>,
     world_per_pixel: Option<f32>,
+    dim_display_scale: f32,
 ) -> Vec<WireModel> {
     if let Dimension::Arc(arc) = dim {
         if let Some((local_arc, normal)) = arc_dimension_in_ocs(arc) {
@@ -3669,6 +3635,7 @@ fn tessellate_dimension_inner(
                 bg_color,
                 None,
                 world_per_pixel,
+                dim_display_scale,
             );
             for wire in &mut wires {
                 map_wire_ocs_to_wcs(wire, normal);
@@ -3691,6 +3658,7 @@ fn tessellate_dimension_inner(
                 bg_color,
                 None,
                 world_per_pixel,
+                dim_display_scale,
             );
             for wire in &mut wires {
                 map_wire_ocs_to_wcs(wire, normal);
@@ -3712,6 +3680,7 @@ fn tessellate_dimension_inner(
             bg_color,
             None,
             world_per_pixel,
+            dim_display_scale,
         );
         for wire in &mut wires {
             map_wire_ocs_to_wcs(wire, normal);
@@ -3741,6 +3710,16 @@ fn tessellate_dimension_inner(
             }
         })
         .unwrap_or(1.0);
+    // Render-only zoom adaptation (see `Scene::refresh_dimension_display_scales`):
+    // multiplies every style-sized part of the dimension — text, arrows, gaps,
+    // extension-line offsets — so the annotation scales as one picture. It is
+    // never written to the document.
+    let dim_scale = dim_scale
+        * if dim_display_scale.is_finite() && dim_display_scale > 1.0e-3 {
+            f64::from(dim_display_scale)
+        } else {
+            1.0
+        };
 
     let (
         dimasz_raw,
@@ -8916,6 +8895,7 @@ mod linear_transform_tests {
             [0.0, 0.0, 0.0, 1.0],
             None,
             None,
+            1.0,
         );
         let mut points = Vec::new();
         for wire in &wires {
@@ -9249,6 +9229,7 @@ mod layout_parity_tests {
             [0.0, 0.0, 0.0, 1.0],
             None,
             None,
+            1.0,
         );
         let mut points = Vec::new();
         let mut fills = 0;

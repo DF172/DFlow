@@ -52,7 +52,12 @@ pub fn read_text_field(entity: &EntityType) -> Option<(String, TextEntityField)>
         EntityType::AttributeEntity(a) => {
             Some((a.get_value().to_string(), TextEntityField::AttEnt))
         }
-        EntityType::Dimension(d) => Some((d.base().text.clone(), TextEntityField::Dim)),
+        EntityType::Dimension(d) => Some((
+            crate::entities::dimension::dimension_text_override(d.base())
+                .map(str::to_owned)
+                .unwrap_or_else(|| "<>".to_string()),
+            TextEntityField::Dim,
+        )),
         EntityType::Tolerance(t) => Some((t.text.clone(), TextEntityField::Tolerance)),
         EntityType::MultiLeader(ml) => {
             Some((ml.context.text_string.clone(), TextEntityField::MLeader))
@@ -174,7 +179,27 @@ impl super::DraftFlowCAD {
             EntityType::MText(m) => (vec3(m.insertion_point), m.height),
             EntityType::AttributeDefinition(a) => (vec3(a.insertion_point), a.height),
             EntityType::AttributeEntity(a) => (vec3(a.insertion_point), a.height),
-            EntityType::Dimension(d) => (vec3(d.base().insertion_point), 0.25),
+            EntityType::Dimension(d) => {
+                // Edit at the drawn text position, at the style's text height,
+                // and start from "<>" (the measured value) when no override is
+                // set — the same placeholder AutoCAD offers.
+                let style = self.tabs[i]
+                    .scene
+                    .document
+                    .dim_styles
+                    .get(&d.base().style_name);
+                let height = style
+                    .map(|style| style.dimtxt * style.dimscale.max(1.0))
+                    .filter(|height| *height > 0.0)
+                    .unwrap_or(2.5);
+                let middle = d.base().text_middle_point;
+                let pos = if middle.x == 0.0 && middle.y == 0.0 && middle.z == 0.0 {
+                    vec3(d.base().insertion_point)
+                } else {
+                    vec3(middle)
+                };
+                (pos, height)
+            }
             EntityType::Tolerance(t) => (vec3(t.insertion_point), t.text_height),
             EntityType::MultiLeader(ml) => (vec3(ml.context.text_location), ml.context.text_height),
             _ => (DVec3::ZERO, 0.25),

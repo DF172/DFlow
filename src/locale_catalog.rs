@@ -6808,6 +6808,7 @@ pub(super) fn message_attribute(source: &str) -> Option<(&'static str, &'static 
         "VPMAX: viewport maximized." => Some(("view", "vpmax-viewport-maximized")),
         "VPMIN: no maximized viewport." => Some(("view", "vpmin-no-maximized-viewport")),
         "VPMIN: viewport restored." => Some(("view", "vpmin-viewport-restored")),
+        "Keyboard\nShortcuts" => Some(("manage", "keyboard-shortcuts-tile")),
         _ => None,
     }
 }

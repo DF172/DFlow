@@ -6717,6 +6717,9 @@ manage =
         使用者
         介面
 
+    .keyboard-shortcuts-tile =
+        鍵盤
+        快速鍵
 plugins =
     .disable = 禁用
     .disabled = 已禁用

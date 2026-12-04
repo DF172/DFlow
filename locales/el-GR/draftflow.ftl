@@ -6722,6 +6722,9 @@ manage =
         Περιβάλλον
         χρήστη
 
+    .keyboard-shortcuts-tile =
+        Συντομεύσεις
+        πληκτρολογίου
 plugins =
     .disable = Απενεργοποίηση
     .disabled = Απενεργοποιημένο

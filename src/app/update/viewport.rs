@@ -1040,6 +1040,8 @@ impl DraftFlowCAD {
         self.tabs[i].scene.update(t - self.start);
         // Dynamic dimensions keep their screen size across zoom bands.
         self.tabs[i].scene.refresh_dynamic_dimension_scales(false);
+        // Every other dimension's display follows the zoom too, within limits.
+        self.tabs[i].scene.refresh_dimension_display_scales();
         // Underlays are rasterised again for the zoom once it settles.
         self.tabs[i].scene.refresh_underlay_resolution(t);
 

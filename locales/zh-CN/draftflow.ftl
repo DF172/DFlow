@@ -6672,6 +6672,9 @@ manage =
         用户
         界面
 
+    .keyboard-shortcuts-tile =
+        键盘
+        快捷键
 plugins =
     .disable = 禁用
     .disabled = 已禁用

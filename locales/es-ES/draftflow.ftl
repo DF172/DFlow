@@ -6722,6 +6722,9 @@ manage =
         Interfaz de
         usuario
 
+    .keyboard-shortcuts-tile =
+        Métodos abreviados de
+        teclado
 plugins =
     .disable = Desactivar
     .disabled = Desactivado

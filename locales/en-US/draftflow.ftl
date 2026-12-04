@@ -6723,6 +6723,9 @@ manage =
         User
         Interface
 
+    .keyboard-shortcuts-tile =
+        Keyboard
+        Shortcuts
 plugins =
     .disable = Disable
     .disabled = Disabled

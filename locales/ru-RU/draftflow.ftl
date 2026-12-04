@@ -6723,6 +6723,9 @@ manage =
         Пользователь
         Интерфейс
 
+    .keyboard-shortcuts-tile =
+        Настройки
+        клавиатуры
 plugins =
     .disable = инвалид
     .disabled = инвалид

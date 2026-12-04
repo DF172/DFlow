@@ -6721,6 +6721,9 @@ manage =
         Interfaccia
         Utente
 
+    .keyboard-shortcuts-tile =
+        Scorciatoie da
+        tastiera
 plugins =
     .disable = Disabilita
     .disabled = Disabilitato

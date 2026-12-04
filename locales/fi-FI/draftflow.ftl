@@ -6721,6 +6721,7 @@ manage =
         Käyttäjä
         Käyttöliittymä
 
+    .keyboard-shortcuts-tile = Pikanäppäimet
 plugins =
     .disable = Poista käytöstä
     .disabled = Ei käytössä

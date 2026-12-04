@@ -91,6 +91,9 @@ pub(crate) fn tessellate_entity(
     view_aabb: Option<[f32; 4]>,
     world_per_pixel: Option<f32>,
     paper_space: bool,
+    // Render-only zoom-adaptive size multiplier for this dimension (1.0 for
+    // every non-dimension). Kept out of every persistence path.
+    dim_display_scale: f32,
 ) -> Vec<WireModel> {
     let mut wires = convert::tess::tessellate_entity(
         document,
@@ -104,6 +107,7 @@ pub(crate) fn tessellate_entity(
         view_aabb,
         world_per_pixel,
         paper_space,
+        dim_display_scale,
     );
     if matches!(entity, EntityType::Solid3D(_) | EntityType::Surface(_)) {
         let handle = entity.common().handle;
@@ -155,6 +159,7 @@ pub(crate) fn tessellate_entity(
                     view_aabb,
                     world_per_pixel,
                     paper_space,
+                    1.0,
                 )
             };
             for wire in &mut construction {
@@ -2509,6 +2514,22 @@ pub struct Scene {
     hidden_dynamic_dimensions: HashSet<Handle>,
     /// The camera generation the dynamic dimensions were last scaled for.
     dynamic_dimension_camera_gen: Option<u64>,
+    /// Display-only zoom-adaptive size factor per dimension (handle → factor).
+    /// Dimensions stay legible as the view zooms, within limits derived from
+    /// the drawing size. This lives here, never in the document, so a saved
+    /// file keeps its authored sizes and opens unchanged in other CAD apps.
+    dimension_display_scale: rustc_hash::FxHashMap<Handle, f32>,
+    /// The `(world per pixel, geometry epoch)` the adaptive dimension display
+    /// was last derived for; panning without zooming keeps the world-per-pixel
+    /// bits unchanged and skips the walk.
+    dimension_display_key: Option<(u32, u64)>,
+    /// The geometry epoch this scene's own display-scale bump last produced;
+    /// lets the drawing diagonal be reused instead of re-measured on every
+    /// zoom step.
+    dimension_display_epoch: Option<u64>,
+    /// Drawing diagonal in world units (with the epoch it was measured at),
+    /// the automatic reference for the adaptive display's size limits.
+    dimension_display_diagonal: std::cell::Cell<Option<(u64, f64)>>,
     /// The view scale (world units per pixel, in quarter-octave steps) the
     /// underlay rasters are made for, and a new step waiting for the view
     /// to settle.
@@ -2888,6 +2909,10 @@ impl Scene {
             dynamic_constraint_display: true,
             hidden_dynamic_dimensions: HashSet::default(),
             dynamic_dimension_camera_gen: None,
+            dimension_display_scale: rustc_hash::FxHashMap::default(),
+            dimension_display_key: None,
+            dimension_display_epoch: None,
+            dimension_display_diagonal: std::cell::Cell::new(None),
             underlay_world_per_pixel: None,
             underlay_scale_pending: None,
             hidden_parametric_constraints: HashSet::default(),
@@ -7307,6 +7332,7 @@ impl Scene {
                 None,
                 None,
                 anno_scale_override.is_some(),
+                self.dimension_display_scale.get(h).copied().unwrap_or(1.0),
             );
             // Solid B-rep corners snap via the mesh edge list (their wire
             // path is an empty shell). Enrich before the memo/assembly split
@@ -11468,6 +11494,9 @@ impl Scene {
             self.block_cache_arc_for(annotation_scale_handle, all_visible, style_viewport);
         let blk_ms = crate::perf::elapsed_ms(t_blk);
         let blk_ref: &cache::block_cache::BlockCache = &blk_cache;
+        // Display-only zoom adaptation of dimensions (read while
+        // tessellating; never written into the document).
+        let dim_display_scales = &self.dimension_display_scale;
         // Per-entity tessellation memo. Same classify/tessellate logic, two
         // SEPARATE stores so they can't thrash each other:
         //   * culled path (`view_aabb == Some`) → `tess_memo`, guard keyed on the
@@ -11571,6 +11600,10 @@ impl Scene {
                         view_aabb,
                         wpp,
                         paper,
+                        dim_display_scales
+                            .get(&e.common().handle)
+                            .copied()
+                            .unwrap_or(1.0),
                     );
                     (e.common().handle, Arc::new(w))
                 })
@@ -11610,6 +11643,10 @@ impl Scene {
                         view_aabb,
                         wpp,
                         paper,
+                        dim_display_scales
+                            .get(&e.common().handle)
+                            .copied()
+                            .unwrap_or(1.0),
                     )
                 })
                 .collect();
@@ -11644,6 +11681,10 @@ impl Scene {
                         view_aabb,
                         wpp,
                         paper,
+                        dim_display_scales
+                            .get(&entity.common().handle)
+                            .copied()
+                            .unwrap_or(1.0),
                     )),
                     Ok(None) => Some(Vec::new()),
                     Err(()) => None,
@@ -12656,6 +12697,10 @@ vis_index={:.1} visible_probe={:.1}",
             None,
             None,
             paper,
+            self.dimension_display_scale
+                .get(&e.common().handle)
+                .copied()
+                .unwrap_or(1.0),
         );
         // Same solid-corner snaps as the resident paths, so one-off consumers
         // (overlay changed-wires, edit previews) agree with hit-test/snap.

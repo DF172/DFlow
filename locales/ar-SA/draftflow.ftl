@@ -6734,6 +6734,9 @@ manage =
         واجهة
         المستخدم
 
+    .keyboard-shortcuts-tile =
+        اختصارات لوحة
+        المفاتيح
 plugins =
     .disable = تعطيل
     .disabled = معطّل

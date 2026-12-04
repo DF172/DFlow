@@ -6722,6 +6722,9 @@ manage =
         Потребителски
         интерфейс
 
+    .keyboard-shortcuts-tile =
+        Клавишни
+        комбинации
 plugins =
     .disable = Изключи
     .disabled = Изключено

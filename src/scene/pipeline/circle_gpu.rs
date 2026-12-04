@@ -600,6 +600,7 @@ mod tests {
             None,
             None,
             false,
+            1.0,
         );
         assert_eq!(
             wires.len(),

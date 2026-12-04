@@ -6721,6 +6721,9 @@ manage =
         사용자
         인터페이스
 
+    .keyboard-shortcuts-tile =
+        키보드
+        단축키
 plugins =
     .disable = 비활성화
     .disabled = 장애인

@@ -6710,6 +6710,9 @@ manage =
         ユーザー
         インターフェイス
 
+    .keyboard-shortcuts-tile =
+        キーボード
+        ショートカット
 plugins =
     .disable = 無効化
     .disabled = 無効

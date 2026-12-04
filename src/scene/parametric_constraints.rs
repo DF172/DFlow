@@ -431,6 +431,44 @@ pub const DYNAMIC_DIMENSION_GLYPH: &str = "\u{1F512}";
 /// The on-screen text height of a dynamic dimension, in pixels.
 pub const DYNAMIC_DIMENSION_TEXT_PX: f32 = 12.0;
 
+/// The on-screen text height every dimension's adaptive display aims for.
+pub(crate) const DIMENSION_DISPLAY_TEXT_PX: f64 = 12.0;
+/// The smallest adaptive multiplier: zooming further in stops shrinking the
+/// annotation, so it grows on screen with the drawing again instead of
+/// disappearing.
+pub(crate) const DIMENSION_DISPLAY_MIN_FACTOR: f64 = 0.125;
+/// The largest annotation height as a share of the drawing diagonal: zooming
+/// further out stops enlarging it, so it shrinks away with the drawing instead
+/// of covering it.
+pub(crate) const DIMENSION_DISPLAY_MAX_DIAGONAL_SHARE: f64 = 0.025;
+
+/// The render-only size multiplier for one dimension's adaptive display.
+///
+/// `text_height` is the annotation height the dimension's style gives it in
+/// world units (before any annotation scale). The multiplier keeps the drawn
+/// height at [`DIMENSION_DISPLAY_TEXT_PX`] pixels for the current
+/// `world_per_pixel`, clamped to [`DIMENSION_DISPLAY_MIN_FACTOR`] and to
+/// [`DIMENSION_DISPLAY_MAX_DIAGONAL_SHARE`] of the drawing `diagonal` (no
+/// upper cap when the drawing size is unknown). Clamping is what gives the
+/// effect its limits: past them the annotation stops holding its screen size
+/// and scales with the drawing again.
+pub(crate) fn dimension_display_factor(
+    text_height: f64,
+    world_per_pixel: f64,
+    diagonal: Option<f64>,
+) -> f64 {
+    if !(text_height > 1.0e-9) || !(world_per_pixel > 0.0) || !world_per_pixel.is_finite() {
+        return 1.0;
+    }
+    let desired = world_per_pixel * DIMENSION_DISPLAY_TEXT_PX;
+    let minimum = text_height * DIMENSION_DISPLAY_MIN_FACTOR;
+    let maximum = diagonal
+        .filter(|diagonal| diagonal.is_finite() && *diagonal > 0.0)
+        .map(|diagonal| (diagonal * DIMENSION_DISPLAY_MAX_DIAGONAL_SHARE).max(minimum))
+        .unwrap_or(f64::INFINITY);
+    desired.clamp(minimum, maximum) / text_height
+}
+
 /// The layer the reference keeps dynamic dimensions on; an annotational
 /// dimensional constraint sits on an ordinary layer instead.
 pub(crate) const DYNAMIC_DIMENSION_LAYER: &str = "*ADSK_CONSTRAINTS";
@@ -2669,6 +2707,181 @@ impl super::Scene {
         }
     }
 
+    /// Screen-adaptive display of every dimension: text, arrows, gaps and the
+    /// line offsets are drawn at a size that stays legible as the view zooms,
+    /// but the adaptation is capped at both ends — zooming far out stops
+    /// enlarging it (it then shrinks away with the drawing) and zooming far in
+    /// stops shrinking it. The limits come automatically from the annotation
+    /// itself and the drawing: never smaller than 1/8 of the size its style
+    /// gives it, and never taller than 2.5 % of the drawing's diagonal.
+    ///
+    /// This is a *render* input only: the factor is read while tessellating
+    /// and never written into the document, so saved files keep the authored
+    /// sizes and open unchanged in other CAD applications. Dynamic
+    /// (parametric) dimensions are left to
+    /// [`Self::refresh_dynamic_dimension_scales`], and dimensions drawn from a
+    /// stored picture block keep that block's authored geometry.
+    pub fn refresh_dimension_display_scales(&mut self) {
+        let active = self.current_layout == "Model" && self.world_per_pixel().is_some();
+        if !active {
+            // Paper space (and its plot output) keeps the authored sizes.
+            if !self.dimension_display_scale.is_empty() {
+                let changes: Vec<(Handle, super::ChangeKind)> = self
+                    .dimension_display_scale
+                    .keys()
+                    .copied()
+                    .filter(|handle| self.document.get_entity(*handle).is_some())
+                    .map(|handle| (handle, super::ChangeKind::Modified))
+                    .collect();
+                self.dimension_display_scale.clear();
+                if !changes.is_empty() {
+                    self.bump_entities(&changes);
+                }
+            }
+            self.dimension_display_key = None;
+            return;
+        }
+        let Some(wpp) = self.world_per_pixel() else {
+            return;
+        };
+        // Panning keeps the world-per-pixel bits identical, so only zooming
+        // (or a real geometry change) walks the dimensions again.
+        let key = (wpp.to_bits(), self.geometry_epoch);
+        if self.dimension_display_key == Some(key) {
+            return;
+        }
+        let diagonal = self.dimension_display_diagonal();
+        let wpp = f64::from(wpp);
+        let annotation_scale = f64::from(self.annotation_scale);
+        let dynamic_dimensions: rustc_hash::FxHashSet<Handle> = self
+            .parametric_constraints
+            .iter()
+            .flat_map(|set| set.dimensions.values().copied())
+            .collect();
+        let mut scaled: rustc_hash::FxHashMap<Handle, f32> = rustc_hash::FxHashMap::default();
+        let mut changes: Vec<(Handle, super::ChangeKind)> = Vec::new();
+        for entity in self.document.entities() {
+            let codec::EntityType::Dimension(dimension) = entity else {
+                continue;
+            };
+            let handle = entity.common().handle;
+            if dynamic_dimensions.contains(&handle) {
+                continue;
+            }
+            let base = dimension.base();
+            // A non-annotative dimension with a usable picture block draws
+            // that block's authored geometry, which this multiplier does not
+            // reach.
+            if !crate::scene::annotative::is_annotative(&self.document, entity)
+                && !base.block_name.trim().is_empty()
+                && crate::scene::render_graph::block_record_by_name(
+                    &self.document,
+                    base.block_name.trim(),
+                )
+                .is_some_and(|record| !record.entity_handles.is_empty())
+            {
+                continue;
+            }
+            let style = self.document.dim_styles.iter().find(|style| {
+                style.name.eq_ignore_ascii_case(&base.style_name)
+                    || (base.style_name.trim().is_empty()
+                        && style.name.eq_ignore_ascii_case("Standard"))
+            });
+            let style_scale = style.map_or(1.0, |style| {
+                if style.dimscale > 1.0e-6 {
+                    style.dimscale
+                } else {
+                    annotation_scale
+                }
+            });
+            let text_height = style
+                .map(|style| style.dimtxt * style_scale)
+                .unwrap_or(2.5 * style_scale);
+            if !(text_height > 1.0e-9) {
+                continue;
+            }
+            let factor = dimension_display_factor(text_height, wpp, diagonal) as f32;
+            let previous = self
+                .dimension_display_scale
+                .get(&handle)
+                .copied()
+                .unwrap_or(1.0);
+            // Re-tessellate in visible steps only: a 4 % size step is half a
+            // pixel at the 12 px target, so smooth zooming does not rebuild
+            // on every frame.
+            let factor = if (f64::from(factor) / f64::from(previous) - 1.0).abs() > 0.04 {
+                factor
+            } else {
+                previous
+            };
+            if (f64::from(factor) - 1.0).abs() > 1.0e-6 {
+                scaled.insert(handle, factor);
+            }
+            if (f64::from(factor) - f64::from(previous)).abs() > 1.0e-6 {
+                changes.push((handle, super::ChangeKind::Modified));
+            }
+        }
+        // Dimensions that stopped adapting (deleted, restyled to annotative,
+        // or moved to paper space) go back to their authored size.
+        for handle in self.dimension_display_scale.keys() {
+            if !scaled.contains_key(handle)
+                && !changes.iter().any(|(changed, _)| changed == handle)
+                && self.document.get_entity(*handle).is_some()
+            {
+                changes.push((*handle, super::ChangeKind::Modified));
+            }
+        }
+        self.dimension_display_scale = scaled;
+        self.dimension_display_key = Some(key);
+        if !changes.is_empty() {
+            self.bump_entities(&changes);
+            self.dimension_display_epoch = Some(self.geometry_epoch);
+            self.dimension_display_key = Some((key.0, self.geometry_epoch));
+        }
+    }
+
+    /// The drawing diagonal used to cap the adaptive dimension display, in
+    /// world units. `$EXTMIN`/`$EXTMAX` is the cheap, feedback-free source;
+    /// the measured model extents are the fallback for files that never
+    /// recorded a usable one.
+    fn dimension_display_diagonal(&self) -> Option<f64> {
+        if let Some((epoch, diagonal)) = self.dimension_display_diagonal.get() {
+            if epoch == self.geometry_epoch || self.dimension_display_epoch == Some(self.geometry_epoch)
+            {
+                return Some(diagonal);
+            }
+        }
+        const SANE_EXTENT: f64 = 1.0e16;
+        let header = &self.document.header;
+        let (low, high) = (
+            header.model_space_extents_min,
+            header.model_space_extents_max,
+        );
+        let header_ok = low.x < high.x
+            && low.y < high.y
+            && [low.x, low.y, high.x, high.y]
+                .iter()
+                .all(|value| value.is_finite() && value.abs() < SANE_EXTENT);
+        let diagonal = if header_ok {
+            ((high.x - low.x).powi(2) + (high.y - low.y).powi(2)).sqrt()
+        } else if let Some((min, max)) = self.model_space_extents() {
+            let (dx, dy) = (
+                f64::from(max.x - min.x),
+                f64::from(max.y - min.y),
+            );
+            (dx * dx + dy * dy).sqrt()
+        } else {
+            0.0
+        };
+        if diagonal.is_finite() && diagonal > 0.0 {
+            self.dimension_display_diagonal
+                .set(Some((self.geometry_epoch, diagonal)));
+            Some(diagonal)
+        } else {
+            None
+        }
+    }
+
     /// Re-derives which dynamic dimensions stay off screen (DCHIDE, or
     /// DYNCONSTRAINTDISPLAY 0 for all of them) and redraws the ones that
     /// changed.
@@ -4402,5 +4615,125 @@ mod two_lines_placement_tests {
             close(placed[0], p(408.82, 282.36)) && close(placed[1], p(498.26, 327.08)),
             "{placed:?}"
         );
+    }
+}
+
+// ── Adaptive dimension display ─────────────────────────────────────────────
+#[cfg(test)]
+mod dimension_display_tests {
+    use super::*;
+    use crate::scene::Scene;
+    use codec::types::Vector3;
+
+    // Inside the limits the annotation holds its screen height: the
+    // multiplier tracks the zoom exactly (2.5 world units at 1.25 world per
+    // pixel is 2 px; ×6 puts it back at the 12 px target).
+    #[test]
+    fn dimension_display_tracks_screen_size_inside_the_limits() {
+        let factor = dimension_display_factor(2.5, 1.25, Some(100_000.0));
+        assert!((factor - 6.0).abs() < 1e-9, "factor {factor}");
+    }
+
+    // Zooming far out stops enlarging the annotation: it never grows past
+    // 2.5 % of the drawing diagonal, so it shrinks with the drawing instead of
+    // covering it.
+    #[test]
+    fn dimension_display_stops_growing_at_the_drawing_share() {
+        let diagonal = 1_000.0;
+        let cap = dimension_display_factor(2.5, 100.0, Some(diagonal));
+        assert!(
+            (cap - diagonal * DIMENSION_DISPLAY_MAX_DIAGONAL_SHARE / 2.5).abs() < 1e-9,
+            "factor {cap}"
+        );
+        let farther = dimension_display_factor(2.5, 10_000.0, Some(diagonal));
+        assert_eq!(cap, farther, "past the cap the size must not keep growing");
+    }
+
+    // Zooming far in stops shrinking it: it never drops below an eighth of its
+    // authored height and grows on screen again past that point.
+    #[test]
+    fn dimension_display_stops_shrinking_at_the_floor() {
+        let factor = dimension_display_factor(2.5, 0.000_1, Some(100_000.0));
+        assert!(
+            (factor - DIMENSION_DISPLAY_MIN_FACTOR).abs() < 1e-12,
+            "factor {factor}"
+        );
+    }
+
+    // The adaptive size is a render input: the scene derives it from the zoom,
+    // the document (and thus every saved file) keeps its authored values.
+    #[test]
+    fn adaptive_display_is_a_render_input_not_a_document_change() {
+        let mut scene = Scene::new();
+        // Give the drawing some size so the automatic cap is not the binding
+        // limit.
+        scene.add_entity(codec::EntityType::Line(codec::entities::Line::from_points(
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(1_000.0, 1_000.0, 0.0),
+        )));
+        let handle = scene.add_entity(
+            crate::modules::annotate::linear_dim::linear_dimension_entity(
+                glam::DVec3::new(0.0, 0.0, 0.0),
+                glam::DVec3::new(100.0, 0.0, 0.0),
+                glam::DVec3::new(0.0, 10.0, 0.0),
+                glam::DVec3::new(1.0, 0.0, 0.0),
+                None,
+            ),
+        );
+        // 2 world units per pixel: 2.5-unit text is 1.25 px, the 12 px target
+        // wants 24 world units.
+        scene.last_world_per_pixel.set(2.0);
+        scene.refresh_dimension_display_scales();
+
+        let factor = scene
+            .dimension_display_scale
+            .get(&handle)
+            .copied()
+            .expect("the dimension adapts");
+        // Resolve the style height exactly like the refresh does.
+        let style_height = {
+            let codec::EntityType::Dimension(dimension) =
+                scene.document.get_entity(handle).expect("dimension exists")
+            else {
+                panic!("dimension handle must resolve to a dimension");
+            };
+            let base = dimension.base();
+            scene
+                .document
+                .dim_styles
+                .iter()
+                .find(|style| style.name.eq_ignore_ascii_case(&base.style_name))
+                .map(|style| style.dimtxt)
+                .unwrap_or(2.5)
+        };
+        assert!(
+            (f64::from(factor) * style_height - 24.0).abs() < 0.05,
+            "expected the 12 px target at 2 world units per pixel, got factor {factor}"
+        );
+        let codec::EntityType::Dimension(dimension) = scene
+            .document
+            .get_entity(handle)
+            .expect("dimension stays in the document")
+        else {
+            panic!("dimension handle must resolve to a dimension");
+        };
+        assert!(
+            crate::entities::dim_override::pairs(&dimension.base().common.extended_data).is_empty(),
+            "the adaptive size must not be written as a dimension override"
+        );
+        assert!(
+            dimension.base().block_name.trim().is_empty(),
+            "the adaptive size must not bake a picture block"
+        );
+
+        // Same camera: no further rebuild.
+        let epoch = scene.geometry_epoch;
+        scene.refresh_dimension_display_scales();
+        assert_eq!(scene.geometry_epoch, epoch);
+
+        // Paper space keeps the authored sizes (what a plot renders).
+        scene.current_layout = "Paper".to_string();
+        scene.refresh_dimension_display_scales();
+        assert!(scene.dimension_display_scale.is_empty());
     }
 }

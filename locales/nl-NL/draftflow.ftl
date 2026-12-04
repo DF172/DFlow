@@ -6720,6 +6720,7 @@ manage =
         Gebruiker
         Interface
 
+    .keyboard-shortcuts-tile = Sneltoetsen
 plugins =
     .disable = Uitschakelen
     .disabled = Uitgeschakeld

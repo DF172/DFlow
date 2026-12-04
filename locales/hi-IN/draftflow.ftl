@@ -6710,6 +6710,9 @@ manage =
         उपयोगकर्ता
         इंटरफ़ेस
 
+    .keyboard-shortcuts-tile =
+        कीबोर्ड
+        शॉर्टकट
 plugins =
     .disable = अक्षम
     .disabled = विकलांग

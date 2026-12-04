@@ -6720,6 +6720,7 @@ manage =
         Nutzer
         Schnittstelle
 
+    .keyboard-shortcuts-tile = Tastenkombinationen
 plugins =
     .disable = Behinderten
     .disabled = Behinderte

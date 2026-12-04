@@ -496,6 +496,7 @@ pub(crate) fn tessellate_entity_dim_text(
         view_aabb,
         world_per_pixel,
         false,
+        1.0,
     );
     for w in &mut wires {
         // Synth dim text carries no real entity colour — paint everything
@@ -520,6 +521,9 @@ pub(crate) fn tessellate_entity(
     view_aabb: Option<[f32; 4]>,
     world_per_pixel: Option<f32>,
     paper_space: bool,
+    // Render-only zoom-adaptive size multiplier for a dimension in view; 1.0
+    // draws the authored size. See `Scene::refresh_dimension_display_scales`.
+    dim_display_scale: f32,
 ) -> Vec<WireModel> {
     let mut wires = tessellate_entity_inner(
         document,
@@ -533,6 +537,7 @@ pub(crate) fn tessellate_entity(
         view_aabb,
         world_per_pixel,
         paper_space,
+        dim_display_scale,
     );
 
     let layer_plottable = document
@@ -567,6 +572,8 @@ fn tessellate_entity_inner(
     // Retained through recursive INSERT expansion; PSLTSCALE itself is applied
     // by the viewport's GPU uniform so it never changes resident wire content.
     _paper_space: bool,
+    // Render-only zoom-adaptive size multiplier for this dimension, if any.
+    dim_display_scale: f32,
 ) -> Vec<WireModel> {
     let contextual = crate::scene::annotative::entity_for_annotation_context(
         document,
@@ -1019,6 +1026,7 @@ fn tessellate_entity_inner(
             bg_color,
             view_aabb,
             world_per_pixel,
+            dim_display_scale,
         );
         for w in &mut wires {
             w.aci = aci;

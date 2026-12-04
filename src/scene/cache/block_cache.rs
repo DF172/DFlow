@@ -784,6 +784,9 @@ fn tessellate_sub_local(
             bg_color,
             None,
             None,
+            // Block-definition dimensions keep their authored size; the
+            // adaptive display covers top-level dimensions.
+            1.0,
         )
     } else {
         tessellate::tessellate(

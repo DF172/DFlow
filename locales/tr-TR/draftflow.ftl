@@ -6659,6 +6659,9 @@ manage =
     .purge = Kullanılmayanları Temizle
     .user-interface = Kullanıcı Arayüzü
 
+    .keyboard-shortcuts-tile =
+        Klavye
+        Kısayolları
 plugins =
     .disable = Devre Dışı Bırak
     .disabled = Devre Dışı

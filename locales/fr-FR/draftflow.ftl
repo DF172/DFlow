@@ -6722,6 +6722,9 @@ manage =
         Utilisateur
         Interface
 
+    .keyboard-shortcuts-tile =
+        Raccourcis
+        clavier
 plugins =
     .disable = Désactiver
     .disabled = Handicapés

@@ -6723,6 +6723,7 @@ manage =
         ສ່ວນຕິດຕໍ່
         ຜູ້ໃຊ້ງານ
 
+    .keyboard-shortcuts-tile = ປຸ່ມລັດແປ້ນພິມ
 plugins =
     .disable = ປິດໃຊ້ງານ
     .disabled = ປິດໃຊ້ງານແລ້ວ

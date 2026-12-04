@@ -6708,6 +6708,7 @@ manage =
     .purge = Tisztítás
     .user-interface = Felhasználói felület
 
+    .keyboard-shortcuts-tile = Billentyűparancsok
 plugins =
     .disable = Letiltás
     .disabled = Letiltva

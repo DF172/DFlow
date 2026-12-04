@@ -270,6 +270,9 @@ impl CadCommand for LinearDimensionCommand {
     }
 
     fn options(&self) -> Vec<CmdOption> {
+        if matches!(self.step, Step::FirstPoint) && !self.selecting_object {
+            return vec![CmdOption::new("Select object", "SELECT")];
+        }
         if !matches!(self.step, Step::DimensionLine { .. })
             || self.awaiting_text
             || self.awaiting_angle
@@ -322,6 +325,16 @@ impl CadCommand for LinearDimensionCommand {
             }
             self.awaiting_rotation = false;
             return Some(CmdResult::NeedPoint);
+        }
+        if matches!(self.step, Step::FirstPoint) {
+            if matches!(
+                text.trim().to_uppercase().as_str(),
+                "S" | "SELECT" | "OBJECT"
+            ) {
+                self.selecting_object = true;
+                return Some(CmdResult::NeedPoint);
+            }
+            return None;
         }
         if !matches!(self.step, Step::DimensionLine { .. }) {
             return None;
@@ -448,6 +461,22 @@ fn v3(pt: DVec3) -> Vector3 {
 fn dimension_line_offset(second: DVec3, point: DVec3, axis: DVec3) -> f64 {
     let perpendicular = DVec3::new(-axis.y, axis.x, 0.0);
     (point - second).dot(perpendicular)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_point_step_offers_and_accepts_select_object() {
+        let mut command = LinearDimensionCommand::new();
+        assert!(command
+            .options()
+            .iter()
+            .any(|option| option.keyword == "SELECT"));
+        assert!(command.on_text_input("SELECT").is_some());
+        assert!(command.selecting_object);
+    }
 }
 
 pub(crate) fn dimension_source_points(entity: &EntityType, click: DVec3) -> Option<(DVec3, DVec3)> {
