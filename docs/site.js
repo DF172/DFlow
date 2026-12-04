@@ -1,9 +1,11 @@
 (() => {
   "use strict";
 
-  // ── Latest release: version badge + direct installer link ──────────────
+  // ── Latest release: version badge + download fallback ─────────────────
+  // Primary download is the installer hosted on this site
+  // (downloads/DraftFlowCAD-x64-setup.exe). If GitHub reports a newer
+  // release than the bundled one, point downloads at the release asset.
   const RELEASES_API = "https://api.github.com/repos/DF172/DFlow/releases/latest";
-  const FALLBACK = "https://github.com/DF172/DFlow/releases/latest";
 
   const setRelease = (release) => {
     const version = String(release.tag_name || "").replace(/^v/i, "");
@@ -16,9 +18,13 @@
     const setup =
       assets.find((a) => /setup\.exe$/i.test(a.name)) ||
       assets.find((a) => /\.exe$/i.test(a.name));
-    if (setup && setup.browser_download_url) {
+    const local = document.querySelector("[data-download][data-local-version]");
+    const localVersion = local ? local.getAttribute("data-local-version") : "";
+    if (setup && setup.browser_download_url && version && version !== localVersion) {
       document.querySelectorAll("[data-download]").forEach((a) => {
         a.href = setup.browser_download_url;
+        a.removeAttribute("download");
+        a.removeAttribute("data-local-version");
       });
     }
   };
@@ -29,9 +35,7 @@
       if (release && !release.draft && !release.prerelease) setRelease(release);
     })
     .catch(() => {
-      document.querySelectorAll("[data-download]").forEach((a) => {
-        if (!a.href || a.href.endsWith("#download")) a.href = FALLBACK;
-      });
+      // Keep the site-hosted installer as-is.
     });
 
   // ── Sticky navigation ─────────────────────────────────────────────────
