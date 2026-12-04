@@ -1,0 +1,52 @@
+name: Sync installer to site
+
+# 发布 Release 后，把安装包自动同步到官网站点目录，
+# 并更新页面上的 data-local-version，推送后 Pages 自动重建。
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download latest release installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" = "main" ] || [ -z "$VERSION" ]; then
+            VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName | sed 's/^v//')
+          fi
+          echo "version=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p asset docs/downloads
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern "*-x64-setup.exe" --dir asset
+          f=$(ls asset/*-x64-setup.exe | head -n 1)
+          test -n "$f"
+          mv "$f" docs/downloads/DraftFlowCAD-x64-setup.exe
+
+      - name: Update local version badge
+        run: |
+          sed -i "s/data-local-version=\"[0-9][0-9.]*\"/data-local-version=\"$VERSION\"/g" docs/index.html
+          grep -o 'data-local-version="[0-9.]*"' docs/index.html
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/downloads/DraftFlowCAD-x64-setup.exe docs/index.html
+          if git diff --cached --quiet; then
+            echo "site installer already up to date"
+          else
+            git commit -m "chore(site): 站点安装包同步 $VERSION"
+            git push
+          fi
