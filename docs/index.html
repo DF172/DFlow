@@ -24,8 +24,8 @@
     <a href="#features">能力</a>
     <a href="#workflow">工作流</a>
     <a href="#shot">界面</a>
-    <a href="#adaptive">本次更新</a>
     <a href="#download">下载</a>
+    <a href="#changelog">更新日志</a>
     <a href="#faq">常见问题</a>
   </nav>
   <div class="nav-actions">
@@ -219,42 +219,6 @@
     </div>
   </section>
 
-  <section class="section" id="adaptive">
-    <div class="container">
-      <div class="section-head reveal">
-        <p class="eyebrow">1.0.3 新增</p>
-        <h2>标注随缩放自适应，而且有边界</h2>
-        <p class="section-lede">
-          这是本次更新加入的一项显示改进：缩放视图时，标注文字保持约 12 px 的可读大小；
-          放大或缩小到极限后停止继续变化，随图纸一起缩放。
-        </p>
-      </div>
-      <div class="adaptive-grid">
-        <figure class="adaptive-card reveal">
-          <img src="images/site/dim-adapt-fit.png" alt="全图视图下标注文字保持约 12 像素" loading="lazy">
-          <figcaption><b>全图视图</b><span>标注文字约 12 px，清晰可读</span></figcaption>
-        </figure>
-        <figure class="adaptive-card reveal">
-          <img src="images/site/dim-adapt-out5x.png" alt="缩小 5 倍后标注随图纸一起缩小" loading="lazy">
-          <figcaption><b>缩小 5×</b><span>超过上限，随图纸一起缩小</span></figcaption>
-        </figure>
-        <figure class="adaptive-card reveal">
-          <img src="images/site/dim-adapt-out25x.png" alt="缩小 25 倍后标注不再持续放大" loading="lazy">
-          <figcaption><b>缩小 25×</b><span>不再放大，和图纸一起退远</span></figcaption>
-        </figure>
-      </div>
-      <div class="callout reveal">
-        <span class="dot" aria-hidden="true"></span>
-        <p>
-          <b>只改显示，不改图纸。</b>
-          自适应系数只在流绘 CAD 的渲染期生效，不写入任何实体、样式或图纸数据；
-          保存后的文件在其他 CAD 中仍按原始尺寸正常显示。图纸空间与打印同样保持原始尺寸。
-        </p>
-      </div>
-      <p class="section-more reveal"><a class="text-link" href="#changelog">查看 1.0.3 完整更新内容 →</a></p>
-    </div>
-  </section>
-
   <section class="section alt" id="download">
     <div class="container">
       <div class="download-card reveal">
@@ -291,7 +255,7 @@
     </div>
   </section>
 
-  <section class="section" id="changelog">
+  <section class="section alt" id="changelog">
     <div class="container narrow">
       <div class="section-head reveal">
         <p class="eyebrow">更新日志</p>
@@ -306,6 +270,26 @@
             <li>补全半径、直径、大半径、角度、弧长、坐标等标注的属性项。</li>
             <li>线性标注支持首点选择；标注文字支持双击编辑。</li>
           </ul>
+          <details class="tl-demo">
+            <summary>查看标注自适应演示</summary>
+            <div class="adaptive-grid">
+              <figure class="adaptive-card">
+                <img src="images/site/dim-adapt-fit.png" alt="全图视图下标注文字保持约 12 像素" loading="lazy">
+                <figcaption><b>全图视图</b><span>标注文字约 12 px，清晰可读</span></figcaption>
+              </figure>
+              <figure class="adaptive-card">
+                <img src="images/site/dim-adapt-out5x.png" alt="缩小 5 倍后标注随图纸一起缩小" loading="lazy">
+                <figcaption><b>缩小 5×</b><span>超过上限，随图纸一起缩小</span></figcaption>
+              </figure>
+              <figure class="adaptive-card">
+                <img src="images/site/dim-adapt-out25x.png" alt="缩小 25 倍后标注不再持续放大" loading="lazy">
+                <figcaption><b>缩小 25×</b><span>不再放大，和图纸一起退远</span></figcaption>
+              </figure>
+            </div>
+            <p class="tl-demo-note">
+              自适应只在渲染期生效，不写入实体、样式或图纸数据；保存后的文件在其他 CAD 中仍按原始尺寸显示，图纸空间与打印同样保持原始尺寸。
+            </p>
+          </details>
         </li>
         <li class="reveal">
           <div class="tl-head"><span class="tl-version">1.0.2</span><span class="tl-date">2026-12-04</span></div>
@@ -319,7 +303,7 @@
     </div>
   </section>
 
-  <section class="section alt" id="faq">
+  <section class="section" id="faq">
     <div class="container narrow">
       <div class="section-head reveal">
         <p class="eyebrow">常见问题</p>
